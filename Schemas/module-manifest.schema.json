@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lsdr.local/schemas/module-manifest.schema.json",
+  "title": "LSDR Diagnostic Module Manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "moduleId",
+    "displayName",
+    "version",
+    "kind",
+    "category",
+    "description",
+    "entryPoint",
+    "minimumPowerShell",
+    "supportedPlatforms",
+    "requiresAdmin",
+    "requiresInternet",
+    "timeoutSeconds",
+    "estimatedDurationSeconds",
+    "retryPolicy",
+    "dataSensitivity",
+    "publisher",
+    "license"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0"
+    },
+    "moduleId": {
+      "type": "string",
+      "pattern": "^LSDR\\.DIAG\\.[A-Za-z0-9]+$"
+    },
+    "displayName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "kind": {
+      "const": "Diagnostic"
+    },
+    "category": {
+      "enum": [
+        "System",
+        "CPU",
+        "Memory",
+        "Disk",
+        "Network",
+        "ProcessService",
+        "EventCrash",
+        "Driver",
+        "Security",
+        "Update"
+      ]
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
+    },
+    "entryPoint": {
+      "type": "string",
+      "pattern": "^[^:]+\\.ps1$"
+    },
+    "minimumPowerShell": {
+      "const": "5.1"
+    },
+    "supportedPlatforms": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "architecture",
+        "osFamilies"
+      ],
+      "properties": {
+        "architecture": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "x64"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "osFamilies": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "Windows11",
+              "Windows10_22H2_Legacy"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      }
+    },
+    "requiresAdmin": {
+      "type": "boolean"
+    },
+    "requiresInternet": {
+      "type": "boolean"
+    },
+    "timeoutSeconds": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 600
+    },
+    "estimatedDurationSeconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 600
+    },
+    "retryPolicy": {
+      "enum": [
+        "None",
+        "TransientReadOnce"
+      ]
+    },
+    "dataSensitivity": {
+      "enum": [
+        "Low",
+        "Moderate",
+        "Sensitive"
+      ]
+    },
+    "parameters": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "default": []
+    },
+    "produces": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "publisher": {
+      "type": "string",
+      "minLength": 1
+    },
+    "license": {
+      "type": "string",
+      "minLength": 1
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "extensions": {
+      "type": "object"
+    }
+  }
+}

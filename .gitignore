@@ -1,0 +1,44 @@
+# LSDR runtime data and local smoke runs
+/.readme-smoke/
+/Runs/
+/Audit/
+/Baselines/
+/Reports/
+/Temp/
+/UI/favorites.json
+
+# Generated release artifacts
+/dist/
+
+# Authoritative specifications are committed as ZIP archives. These folders
+# are local scratch extractions and must not be committed.
+/Reference/LSDR_Agent_Handoff_v1.3/
+/Reference/LSDR_Technical_Documentation_v1.0/
+
+# Test and analysis output
+/TestResults/
+/.pester/
+*.coverage.xml
+test-results.xml
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.key
+
+# Editor and operating-system state
+/.vscode/
+/.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.user
+*.suo
+
+# Temporary and backup files
+*.tmp
+*.bak
+*~

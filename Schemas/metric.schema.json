@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lsdr.local/schemas/metric.schema.json",
+  "title": "LSDR Metric",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "metricId",
+    "name",
+    "value",
+    "unit",
+    "aggregation",
+    "targetKey",
+    "dataQuality"
+  ],
+  "properties": {
+    "metricId": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "value": {},
+    "unit": {
+      "type": "string"
+    },
+    "aggregation": {
+      "enum": [
+        "Instant",
+        "Average",
+        "Maximum",
+        "Minimum",
+        "P95",
+        "Count",
+        "State"
+      ]
+    },
+    "sampleStartUtc": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "sampleEndUtc": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "targetKey": {
+      "type": "string"
+    },
+    "dataQuality": {
+      "enum": [
+        "Complete",
+        "Partial",
+        "Unavailable",
+        "Unsupported"
+      ]
+    },
+    "referenceRange": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "sensitivity": {
+      "enum": [
+        "Low",
+        "Moderate",
+        "Sensitive"
+      ]
+    },
+    "extensions": {
+      "type": "object"
+    }
+  }
+}

@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lsdr.local/schemas/run-manifest.schema.json",
+  "title": "LSDR Run Manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractVersion",
+    "runId",
+    "productVersion",
+    "hostId",
+    "startedAtUtc",
+    "mode",
+    "isElevated",
+    "action",
+    "status",
+    "selectedModules",
+    "skippedModules",
+    "configurationHash",
+    "trustedRegistryHash"
+  ],
+  "properties": {
+    "contractVersion": {
+      "const": "1.0"
+    },
+    "runId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "parentRunId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "productVersion": {
+      "type": "string"
+    },
+    "hostId": {
+      "type": "string"
+    },
+    "startedAtUtc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "completedAtUtc": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "mode": {
+      "enum": [
+        "ReadOnly",
+        "Operator",
+        "Developer"
+      ]
+    },
+    "isElevated": {
+      "type": "boolean"
+    },
+    "action": {
+      "enum": [
+        "Doctor",
+        "Scan",
+        "Scenario",
+        "Remediate",
+        "Compare",
+        "Baseline",
+        "Report",
+        "Modules",
+        "History",
+        "Maintenance"
+      ]
+    },
+    "profile": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "scenario": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "enum": [
+        "Running",
+        "Completed",
+        "Partial",
+        "Failed",
+        "Cancelled",
+        "Aborted"
+      ]
+    },
+    "selectedModules": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "skippedModules": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "configurationHash": {
+      "type": "string"
+    },
+    "trustedRegistryHash": {
+      "type": "string"
+    },
+    "moduleResultReferences": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "summary": {
+      "type": "object"
+    },
+    "reportReferences": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "extensions": {
+      "type": "object"
+    }
+  }
+}

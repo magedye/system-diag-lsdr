@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "LSDR.DIAG.ProcessService",
+  "displayName": "Process and Service Health",
+  "version": "1.0.0",
+  "kind": "Diagnostic",
+  "category": "ProcessService",
+  "description": "Detects resource-heavy processes and, when requested by the selected scenario, stopped automatic services and service crash loops.",
+  "entryPoint": "Invoke.ps1",
+  "minimumPowerShell": 5.1,
+  "supportedPlatforms": {
+    "architecture": [
+      "x64"
+    ],
+    "osFamilies": [
+      "Windows11",
+      "Windows10_22H2_Legacy"
+    ]
+  },
+  "requiresAdmin": false,
+  "requiresInternet": false,
+  "timeoutSeconds": 90,
+  "estimatedDurationSeconds": 15,
+  "retryPolicy": "None",
+  "dataSensitivity": "Moderate",
+  "parameters": [
+    {
+      "name": "topConsumers",
+      "type": "integer",
+      "default": 10,
+      "minimum": 5,
+      "maximum": 30
+    },
+    {
+      "name": "includeProcessPaths",
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "name": "includeStoppedServiceHealth",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "name": "stoppedServiceFindingLimit",
+      "type": "integer",
+      "default": 20,
+      "minimum": 0,
+      "maximum": 100
+    },
+    {
+      "name": "includeServiceCrashHistory",
+      "type": "boolean",
+      "default": true
+    }
+  ],
+  "produces": [
+    "Metric",
+    "Finding"
+  ],
+  "publisher": "LSDR",
+  "license": "MIT",
+  "tags": [
+    "process",
+    "service",
+    "stopped",
+    "automatic",
+    "application",
+    "path"
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lsdr.local/schemas/config.schema.json",
+  "title": "LSDR Configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "runtime",
+    "paths",
+    "profiles",
+    "thresholds",
+    "network",
+    "privacy",
+    "retention",
+    "remediation",
+    "reports",
+    "developer"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0"
+    },
+    "runtime": {
+      "type": "object"
+    },
+    "paths": {
+      "type": "object"
+    },
+    "profiles": {
+      "type": "object"
+    },
+    "thresholds": {
+      "type": "object"
+    },
+    "network": {
+      "type": "object"
+    },
+    "privacy": {
+      "type": "object"
+    },
+    "retention": {
+      "type": "object"
+    },
+    "remediation": {
+      "type": "object"
+    },
+    "reports": {
+      "type": "object"
+    },
+    "developer": {
+      "type": "object"
+    },
+    "extensions": {
+      "type": "object"
+    }
+  }
+}

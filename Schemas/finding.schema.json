@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lsdr.local/schemas/finding.schema.json",
+  "title": "LSDR Diagnostic Finding",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "findingId",
+    "ruleId",
+    "moduleId",
+    "category",
+    "targetKey",
+    "status",
+    "severity",
+    "confidence",
+    "dataQuality",
+    "title",
+    "summary",
+    "evidence",
+    "possibleCauses",
+    "recommendation",
+    "suggestedRemediationIds"
+  ],
+  "properties": {
+    "findingId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "ruleId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "moduleId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "category": {
+      "enum": [
+        "System",
+        "CPU",
+        "Memory",
+        "Disk",
+        "Network",
+        "ProcessService",
+        "EventCrash",
+        "Driver",
+        "Security",
+        "Update"
+      ]
+    },
+    "targetKey": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "enum": [
+        "Pass",
+        "Finding",
+        "Inconclusive",
+        "NotSupported",
+        "Error",
+        "Skipped"
+      ]
+    },
+    "severity": {
+      "enum": [
+        "Informational",
+        "Low",
+        "Medium",
+        "High",
+        "Critical"
+      ]
+    },
+    "confidence": {
+      "enum": [
+        "Low",
+        "Medium",
+        "High",
+        "Confirmed"
+      ]
+    },
+    "dataQuality": {
+      "enum": [
+        "Complete",
+        "Partial",
+        "Unavailable",
+        "Unsupported"
+      ]
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "possibleCauses": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "likelyCause": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "temporalContext": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "recommendation": {
+      "type": "string"
+    },
+    "suggestedRemediationIds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "references": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "extensions": {
+      "type": "object"
+    }
+  }
+}

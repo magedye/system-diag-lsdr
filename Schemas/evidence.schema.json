@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lsdr.local/schemas/evidence.schema.json",
+  "title": "LSDR Evidence Item",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "evidenceType",
+    "source",
+    "targetKey",
+    "label",
+    "summary",
+    "sensitivity"
+  ],
+  "properties": {
+    "evidenceType": {
+      "enum": [
+        "Metric",
+        "EventLog",
+        "Process",
+        "Service",
+        "File",
+        "Registry",
+        "Network",
+        "Update",
+        "SecuritySetting",
+        "UserObservation"
+      ]
+    },
+    "source": {
+      "type": "string"
+    },
+    "observedAtUtc": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "sampleStartUtc": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "sampleEndUtc": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "targetKey": {
+      "type": "string"
+    },
+    "label": {
+      "type": "string"
+    },
+    "value": {},
+    "unit": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "summary": {
+      "type": "string"
+    },
+    "sensitivity": {
+      "enum": [
+        "Low",
+        "Moderate",
+        "Sensitive"
+      ]
+    },
+    "sourceEventId": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "sourceIdentifier": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "extensions": {
+      "type": "object"
+    }
+  }
+}

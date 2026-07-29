@@ -1,0 +1,149 @@
+{
+  "schemaVersion": "1.0",
+  "links": [
+    {
+      "recommendationId": "REC.DISK.CLEAR_SAFE_TEMP",
+      "findingRuleId": "DISK.Capacity.High",
+      "remediationId": "LSDR.REM.ClearSafeTempFiles",
+      "priority": 1,
+      "targetStrategy": "None",
+      "targetValidation": "None",
+      "fixedTarget": null,
+      "rationale": "Clearing eligible stale files from the current user's temporary directory can reclaim a bounded amount of space. It does not remove user documents or application data.",
+      "verification": "Rerun Disk Latency and Reliability and compare free-space metrics.",
+      "verificationModuleIds": [
+        "LSDR.DIAG.DiskHealth"
+      ]
+    },
+    {
+      "recommendationId": "REC.DISK.CLEAR_SAFE_TEMP",
+      "findingRuleId": "DISK.Capacity.Medium",
+      "remediationId": "LSDR.REM.ClearSafeTempFiles",
+      "priority": 2,
+      "targetStrategy": "None",
+      "targetValidation": "None",
+      "fixedTarget": null,
+      "rationale": "A narrow temporary-file cleanup may reclaim space, but the result should be measured before deciding whether broader manual storage review is needed.",
+      "verification": "Rerun Disk Latency and Reliability and compare free-space metrics.",
+      "verificationModuleIds": [
+        "LSDR.DIAG.DiskHealth"
+      ]
+    },
+    {
+      "recommendationId": "REC.NET.CLEAR_DNS_CACHE",
+      "findingRuleId": "NET.DNS.ResolutionFailed",
+      "remediationId": "LSDR.REM.ClearDnsCache",
+      "priority": 1,
+      "targetStrategy": "None",
+      "targetValidation": "None",
+      "fixedTarget": null,
+      "rationale": "The local resolver cache can contain stale entries. Clearing it is a narrow action and does not change configured DNS servers.",
+      "verification": "Repeat the configured name-resolution checks.",
+      "verificationModuleIds": [
+        "LSDR.DIAG.NetworkDns"
+      ]
+    },
+    {
+      "recommendationId": "REC.NET.RENEW_DHCP_GATEWAY",
+      "findingRuleId": "NET.Gateway.Missing",
+      "remediationId": "LSDR.REM.RenewDhcpLease",
+      "priority": 1,
+      "targetStrategy": "FindingTarget",
+      "targetValidation": "Guid",
+      "fixedTarget": null,
+      "rationale": "Renewing the lease on the exact DHCP-enabled interface may restore its address, gateway, and DNS configuration. The interface will be interrupted briefly.",
+      "verification": "Confirm the selected interface has a valid address, gateway, and configured DNS, then rerun Network Path and DNS.",
+      "verificationModuleIds": [
+        "LSDR.DIAG.NetworkDns"
+      ]
+    },
+    {
+      "recommendationId": "REC.NET.RENEW_DHCP_DNS",
+      "findingRuleId": "NET.DNS.Missing",
+      "remediationId": "LSDR.REM.RenewDhcpLease",
+      "priority": 1,
+      "targetStrategy": "FindingTarget",
+      "targetValidation": "Guid",
+      "fixedTarget": null,
+      "rationale": "Renewing the lease on the exact DHCP-enabled interface may restore configured DNS servers. Clearing the DNS cache cannot repair missing DNS configuration.",
+      "verification": "Confirm the selected interface has configured DNS servers, then rerun Network Path and DNS.",
+      "verificationModuleIds": [
+        "LSDR.DIAG.NetworkDns"
+      ]
+    },
+    {
+      "recommendationId": "REC.SVC.RESTART_ALLOWLISTED",
+      "findingRuleId": "SVC.AutoStopped",
+      "remediationId": "LSDR.REM.RestartAllowedService",
+      "priority": 1,
+      "targetStrategy": "FindingTarget",
+      "targetValidation": "AllowlistedService",
+      "fixedTarget": null,
+      "rationale": "If the exact stopped service is in the configured remediation allowlist, LSDR can restart only that service without changing its startup type. Non-allowlisted services remain unavailable guidance.",
+      "verification": "Confirm the selected service is running, then rerun Process and Service Health.",
+      "verificationModuleIds": [
+        "LSDR.DIAG.ProcessService"
+      ]
+    },
+    {
+      "recommendationId": "REC.UPD.REPAIR_SERVICES",
+      "findingRuleId": "UPD.FailureCluster",
+      "remediationId": "LSDR.REM.RepairWindowsUpdateServices",
+      "priority": 1,
+      "targetStrategy": "Fixed",
+      "targetValidation": "None",
+      "fixedTarget": "WindowsUpdateServices",
+      "rationale": "Repeated update failures can be related to a stuck update service pipeline. This action restarts only the fixed allowlisted Windows Update services and does not change policy or startup type.",
+      "verification": "Verify the update services, then rerun Windows Update Health.",
+      "verificationModuleIds": [
+        "LSDR.DIAG.WindowsUpdate",
+        "LSDR.DIAG.ProcessService"
+      ]
+    },
+    {
+      "recommendationId": "REC.UPD.CLEAR_DOWNLOAD_CACHE",
+      "findingRuleId": "UPD.FailureCluster",
+      "remediationId": "LSDR.REM.ClearWindowsUpdateDownloadCache",
+      "priority": 2,
+      "targetStrategy": "Fixed",
+      "targetValidation": "None",
+      "fixedTarget": "WindowsUpdateDownloadCache",
+      "rationale": "Use this second-line option only when failures persist after service checks and the download cache is suspected. The cache is renamed to a retained backup before recreation.",
+      "verification": "Verify service health and cache recreation, then rerun Windows Update Health.",
+      "verificationModuleIds": [
+        "LSDR.DIAG.WindowsUpdate",
+        "LSDR.DIAG.ProcessService"
+      ]
+    }
+  ],
+  "remediationVerification": [
+    {
+      "remediationId": "LSDR.REM.ClearSafeTempFiles",
+      "moduleIds": ["LSDR.DIAG.DiskHealth"]
+    },
+    {
+      "remediationId": "LSDR.REM.ClearDnsCache",
+      "moduleIds": ["LSDR.DIAG.NetworkDns"]
+    },
+    {
+      "remediationId": "LSDR.REM.RenewDhcpLease",
+      "moduleIds": ["LSDR.DIAG.NetworkDns"]
+    },
+    {
+      "remediationId": "LSDR.REM.RestartAllowedService",
+      "moduleIds": ["LSDR.DIAG.ProcessService"]
+    },
+    {
+      "remediationId": "LSDR.REM.RepairWindowsUpdateServices",
+      "moduleIds": ["LSDR.DIAG.WindowsUpdate", "LSDR.DIAG.ProcessService"]
+    },
+    {
+      "remediationId": "LSDR.REM.ClearWindowsUpdateDownloadCache",
+      "moduleIds": ["LSDR.DIAG.WindowsUpdate", "LSDR.DIAG.ProcessService"]
+    },
+    {
+      "remediationId": "LSDR.REM.RepairSystemFiles",
+      "moduleIds": ["LSDR.DIAG.Snapshot", "LSDR.DIAG.EventCrash"]
+    }
+  ]
+}

@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lsdr.local/schemas/remediation-manifest.schema.json",
+  "title": "LSDR Remediation Manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "remediationId",
+    "displayName",
+    "version",
+    "kind",
+    "description",
+    "riskLevel",
+    "requiresAdmin",
+    "simulationMode",
+    "reversibility",
+    "entryPoint",
+    "verificationEntryPoint",
+    "applicableFindingRuleIds",
+    "preconditions",
+    "declaredChanges",
+    "estimatedDurationSeconds",
+    "requiresRestart",
+    "timeoutSeconds",
+    "dataSensitivity",
+    "publisher",
+    "license"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0"
+    },
+    "remediationId": {
+      "type": "string",
+      "pattern": "^LSDR\\.REM\\.[A-Za-z0-9]+$"
+    },
+    "displayName": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "kind": {
+      "const": "Remediation"
+    },
+    "description": {
+      "type": "string"
+    },
+    "riskLevel": {
+      "enum": [
+        "Low",
+        "Medium"
+      ]
+    },
+    "requiresAdmin": {
+      "type": "boolean"
+    },
+    "simulationMode": {
+      "enum": [
+        "Native",
+        "Described"
+      ]
+    },
+    "reversibility": {
+      "enum": [
+        "Full",
+        "Partial",
+        "None"
+      ]
+    },
+    "entryPoint": {
+      "type": "string"
+    },
+    "verificationEntryPoint": {
+      "type": "string"
+    },
+    "rollbackEntryPoint": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "applicableFindingRuleIds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "preconditions": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "declaredChanges": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "estimatedDurationSeconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3600
+    },
+    "requiresRestart": {
+      "enum": [
+        "Never",
+        "Possible",
+        "Required"
+      ]
+    },
+    "timeoutSeconds": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 7200
+    },
+    "dataSensitivity": {
+      "enum": [
+        "Low",
+        "Moderate",
+        "Sensitive"
+      ]
+    },
+    "publisher": {
+      "type": "string"
+    },
+    "license": {
+      "type": "string"
+    },
+    "extensions": {
+      "type": "object"
+    }
+  }
+}

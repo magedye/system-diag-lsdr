@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lsdr.local/schemas/execution-result.schema.json",
+  "title": "LSDR Diagnostic Execution Result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractVersion",
+    "executionId",
+    "runId",
+    "moduleId",
+    "moduleVersion",
+    "startedAtUtc",
+    "completedAtUtc",
+    "durationMs",
+    "executionStatus",
+    "dataQuality",
+    "metrics",
+    "findings",
+    "warnings",
+    "errors"
+  ],
+  "properties": {
+    "contractVersion": {
+      "const": "1.0"
+    },
+    "executionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "runId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "moduleId": {
+      "type": "string"
+    },
+    "moduleVersion": {
+      "type": "string"
+    },
+    "startedAtUtc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "completedAtUtc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "durationMs": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "executionStatus": {
+      "enum": [
+        "Completed",
+        "Partial",
+        "Failed",
+        "TimedOut",
+        "Cancelled"
+      ]
+    },
+    "dataQuality": {
+      "enum": [
+        "Complete",
+        "Partial",
+        "Unavailable",
+        "Unsupported"
+      ]
+    },
+    "metrics": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "finding.schema.json"
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "rawOutputReference": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "extensions": {
+      "type": "object"
+    }
+  }
+}

@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lsdr.local/schemas/remediation-result.schema.json",
+  "title": "LSDR Remediation Result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractVersion",
+    "executionId",
+    "runId",
+    "remediationId",
+    "remediationVersion",
+    "startedAtUtc",
+    "completedAtUtc",
+    "executionStatus",
+    "riskLevel",
+    "simulationMode",
+    "previewShown",
+    "approvalMethod",
+    "preconditions",
+    "changes",
+    "verification",
+    "warnings",
+    "errors",
+    "restartRequired",
+    "rollbackAvailability"
+  ],
+  "properties": {
+    "contractVersion": {
+      "const": "1.0"
+    },
+    "executionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "runId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "remediationId": {
+      "type": "string"
+    },
+    "remediationVersion": {
+      "type": "string"
+    },
+    "startedAtUtc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "completedAtUtc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "executionStatus": {
+      "enum": [
+        "Previewed",
+        "Completed",
+        "Failed",
+        "Cancelled",
+        "TimedOut",
+        "VerificationFailed",
+        "RolledBack",
+        "RollbackFailed"
+      ]
+    },
+    "riskLevel": {
+      "enum": [
+        "Low",
+        "Medium"
+      ]
+    },
+    "simulationMode": {
+      "enum": [
+        "Native",
+        "Described"
+      ]
+    },
+    "previewShown": {
+      "type": "boolean"
+    },
+    "approvalMethod": {
+      "enum": [
+        "Interactive",
+        "NonInteractiveExplicit",
+        "NoneForPreview"
+      ]
+    },
+    "preconditions": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "preStateReference": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "verification": {
+      "type": "object"
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "restartRequired": {
+      "enum": [
+        "No",
+        "Possible",
+        "Yes"
+      ]
+    },
+    "rollbackAvailability": {
+      "enum": [
+        "Full",
+        "Partial",
+        "None"
+      ]
+    },
+    "rollbackResult": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "extensions": {
+      "type": "object"
+    }
+  }
+}

@@ -1,0 +1,1421 @@
+﻿LSDR Reference Script Collection
+مجموعة أسماء ومحتويات ملفات السكربتات المرجعية
+Source directory: D:\APP\LSDR\lsdr\Reference\full-scripts-name-description
+File count: 26
+Encoding: UTF-8 with BOM
+
+====================================================================================================
+FILE 1 OF 26: Analyze-CpuProcessAndKernelLoad.ps1
+RELATIVE PATH: full-scripts-name-description\Analyze-CpuProcessAndKernelLoad.ps1
+SIZE (BYTES): 1528
+===== BEGIN FILE: Analyze-CpuProcessAndKernelLoad.ps1 =====
+<#
+.SYNOPSIS
+    Analyze-CpuProcessAndKernelLoad - Dedicated CPU & Process Load Analyzer.
+    أداة تحليل وتدقيق استهلاك المعالج للعمليات ونواة النظام وحسابات الأداء.
+
+.DESCRIPTION
+    Focuses specifically on CPU behavior and process execution details:
+    - Ranks processes by active CPU delta usage over the sampling window.
+    - Separates Kernel execution time from User execution time.
+    - Inspects active thread counts and process priority classes.
+    - Identifies runaway processes causing system thermal or fan throttle.
+
+    تُساعدك هذه الأداة في كشف البرامج والعمليات التي تستهلك المعالج وتؤدي لارتفاع الحرارة أو إبطاء الجهاز.
+
+.PARAMETER SampleSeconds
+    Sampling window duration in seconds. Default is 3 seconds.
+    مدة عينة الفحص بالثواني.
+
+.PARAMETER Top
+    Number of top CPU-consuming processes to display. Default is 20.
+    عدد البرامج الأكثر استهلاكاً للمعالج المراد إظهارها.
+
+.NOTES
+    Engine: System-Diagnostics Master Engine
+#>
+
+#Requires -Version 5.1
+
+[CmdletBinding()]
+param(
+    [int]$SampleSeconds = 3,
+    [int]$Top = 20
+)
+
+$scriptPath = Join-Path (Split-Path $PSScriptRoot -Parent) "System-Diagnostics.ps1"
+if (-not (Test-Path $scriptPath)) {
+    throw "Main System-Diagnostics.ps1 script not found at: $scriptPath"
+}
+
+& $scriptPath -Mode CPU -SampleSeconds $SampleSeconds -Top $Top
+
+===== END FILE: Analyze-CpuProcessAndKernelLoad.ps1 =====
+====================================================================================================
+
+====================================================================================================
+FILE 2 OF 26: Analyze-DeepNetworkPathAndDnsBenchmark.ps1
+RELATIVE PATH: full-scripts-name-description\Analyze-DeepNetworkPathAndDnsBenchmark.ps1
+SIZE (BYTES): 1151
+===== BEGIN FILE: Analyze-DeepNetworkPathAndDnsBenchmark.ps1 =====
+<#
+.SYNOPSIS
+    Analyze-DeepNetworkPathAndDnsBenchmark - Deep Network Path & DNS Benchmark Tool.
+    أداة التحليل العميق لمسارات الشبكة واستجابة الـ DNS والتوقيتات وتأخير الـ HTTP.
+
+.DESCRIPTION
+    Performs expert-level network protocol stack analysis:
+    - HTTP timing breakdown (DNS lookup, TCP Connect, TLS handshake, Time-To-First-Byte).
+    - DNS resolution benchmarking against multiple public DNS providers.
+    - Network interface offload configuration (RSC, LSO, Checksum Offload).
+    - Hop-by-hop traceroute latency and gateway hop inspection.
+
+    تُستخدم الأداة لكشف البطء في استجابة الخوادم أو مواقع الويب المحددة وتحديد المكون المسبب في المسار الشبكي.
+
+.NOTES
+    Engine: System-Diagnostics Master Engine
+#>
+
+#Requires -Version 5.1
+
+[CmdletBinding()]
+param()
+
+$scriptPath = Join-Path (Split-Path $PSScriptRoot -Parent) "System-Diagnostics.ps1"
+if (-not (Test-Path $scriptPath)) {
+    throw "Main System-Diagnostics.ps1 script not found at: $scriptPath"
+}
+
+& $scriptPath -Mode NetDeep
+
+===== END FILE: Analyze-DeepNetworkPathAndDnsBenchmark.ps1 =====
+====================================================================================================
+
+====================================================================================================
+FILE 3 OF 26: Analyze-DeviceDriversAndPnpEvents.ps1
+RELATIVE PATH: full-scripts-name-description\Analyze-DeviceDriversAndPnpEvents.ps1
+SIZE (BYTES): 1148
+===== BEGIN FILE: Analyze-DeviceDriversAndPnpEvents.ps1 =====
+<#
+.SYNOPSIS
+    Analyze-DeviceDriversAndPnpEvents - Device Drivers & Hardware PnP Events Analyzer.
+    أداة تدقيق تعريفات الأجهزة والعتاد بكشف رموز الأخطاء والتوافق والحدث PnP.
+
+.DESCRIPTION
+    Audits physical and virtual device drivers for errors and stability issues:
+    - Queries PnP device error codes (CM_PROB_*) and non-working hardware.
+    - Verifies driver digital signatures and Authenticode publisher trust.
+    - Evaluates driver installation age and identifies outdated/legacy drivers.
+    - Inspects recent system device connection/disconnection events.
+
+    تُستخدم الأداة لمعرفة إن كان سبب التهنيج أو عدم الاستقرار ناتجاً عن تعريف جهاز متضرر أو غير متوافق.
+
+.NOTES
+    Engine: System-Diagnostics Master Engine
+#>
+
+#Requires -Version 5.1
+
+[CmdletBinding()]
+param()
+
+$scriptPath = Join-Path (Split-Path $PSScriptRoot -Parent) "System-Diagnostics.ps1"
+if (-not (Test-Path $scriptPath)) {
+    throw "Main System-Diagnostics.ps1 script not found at: $scriptPath"
+}
+
+& $scriptPath -Mode Drivers
+
+===== END FILE: Analyze-DeviceDriversAndPnpEvents.ps1 =====
+====================================================================================================
+
+====================================================================================================
+FILE 4 OF 26: Analyze-DiskLatencyAndReliabilityIndex.ps1
+RELATIVE PATH: full-scripts-name-description\Analyze-DiskLatencyAndReliabilityIndex.ps1
+SIZE (BYTES): 1153
+===== BEGIN FILE: Analyze-DiskLatencyAndReliabilityIndex.ps1 =====
+<#
+.SYNOPSIS
+    Analyze-DiskLatencyAndReliabilityIndex - Disk Latency, Reliability Index & Startup Analyzer.
+    أداة تحليل زمن استجابة القرص الصلب، مؤشر اعتمادية النظام، وبرامج البداية.
+
+.DESCRIPTION
+    Analyzes storage performance, system stability score, and startup impact:
+    - Disk Read/Write latency (ms) and Physical Disk busy time %.
+    - Fixed volume free space percentage and warning thresholds.
+    - Windows Reliability Index (RAC) and recent failure records.
+    - Autostart registry items and startup impact programs.
+
+    تُمكّنك الأداة من فحص استجابة القرص الصلب وتحديد سبب البطء عند تشغيل الجهاز وكشف البرامج التي تعمل مع بداية التشغيل.
+
+.NOTES
+    Engine: System-Diagnostics Master Engine
+#>
+
+#Requires -Version 5.1
+
+[CmdletBinding()]
+param()
+
+$scriptPath = Join-Path (Split-Path $PSScriptRoot -Parent) "System-Diagnostics.ps1"
+if (-not (Test-Path $scriptPath)) {
+    throw "Main System-Diagnostics.ps1 script not found at: $scriptPath"
+}
+
+& $scriptPath -Mode SystemOther
+
+===== END FILE: Analyze-DiskLatencyAndReliabilityIndex.ps1 =====
+====================================================================================================
+
+====================================================================================================
+FILE 5 OF 26: Analyze-HistoricalSystemEventsAndCrashes.ps1
+RELATIVE PATH: full-scripts-name-description\Analyze-HistoricalSystemEventsAndCrashes.ps1
+SIZE (BYTES): 1461
+===== BEGIN FILE: Analyze-HistoricalSystemEventsAndCrashes.ps1 =====
+<#
+.SYNOPSIS
+    Analyze-HistoricalSystemEventsAndCrashes - Historical System Events & Crashes Analyzer.
+    أداة الفحص والتتبع التاريخي لأحداث النظام والانهيارات والأعطال السابقة خلال الأيام الأخيرة.
+
+.DESCRIPTION
+    Scans Windows Event Logs over a customizable period of days:
+    - Unexpected shutdowns, Kernel-Power dirty restarts (Event ID 41, 6008).
+    - BugCheck Blue Screen of Death (BSOD Event ID 1001).
+    - Application Hangs and Application Errors.
+    - Disk block errors, file system corruption, and NTFS faults.
+    - Network/DNS/DHCP disconnection incidents and slow boot/shutdown events.
+
+    تُساعدك الأداة في مراجعة الأيام الماضية لكشف أي تعليقات أو شاشات سوداء/زرقاء أو انقطاعات شبكة سابقة وإبراز أسبابها المباشرة.
+
+.PARAMETER Days
+    Number of historical days to review (1-365). Default is 14 days.
+    عدد الأيام السابقة المراد تفقد أحداثها.
+
+.NOTES
+    Engine: System-Diagnostics Master Engine
+#>
+
+#Requires -Version 5.1
+
+[CmdletBinding()]
+param(
+    [int]$Days = 14
+)
+
+$scriptPath = Join-Path (Split-Path $PSScriptRoot -Parent) "System-Diagnostics.ps1"
+if (-not (Test-Path $scriptPath)) {
+    throw "Main System-Diagnostics.ps1 script not found at: $scriptPath"
+}
+
+& $scriptPath -Mode Historical -HistoricalDays $Days
+
+===== END FILE: Analyze-HistoricalSystemEventsAndCrashes.ps1 =====
+====================================================================================================
+
+====================================================================================================
+FILE 6 OF 26: Analyze-MemoryPressureAndCompression.ps1
+RELATIVE PATH: full-scripts-name-description\Analyze-MemoryPressureAndCompression.ps1
+SIZE (BYTES): 1352
+===== BEGIN FILE: Analyze-MemoryPressureAndCompression.ps1 =====
+<#
+.SYNOPSIS
+    Analyze-MemoryPressureAndCompression - Memory Pressure & Compression Diagnostic Tool.
+    أداة تحليل وضغط الذاكرة العشوائية ومتابعة استهلاك العمليات للـ Working Set.
+
+.DESCRIPTION
+    Performs deep diagnosis of RAM allocation and virtual memory state:
+    - Measures Physical RAM utilization vs Commit Charge limit.
+    - Evaluates Windows Memory Compression (Store process) activity.
+    - Ranks processes by Working Set (Private & Shared physical RAM).
+    - Identifies memory-starvation symptoms and pagefile swapping pressure.
+
+    تُساعدك الأداة في تحديد سبب نفاد الذاكرة العشوائية ومعرفة البرامج المستهلكة لها والوقوف على ضغط الذاكرة الافتراضية.
+
+.PARAMETER Top
+    Number of top memory-consuming processes to list. Default is 20.
+    عدد البرامج المستهلكة للذاكرة المراد عرضها.
+
+.NOTES
+    Engine: System-Diagnostics Master Engine
+#>
+
+#Requires -Version 5.1
+
+[CmdletBinding()]
+param(
+    [int]$Top = 20
+)
+
+$scriptPath = Join-Path (Split-Path $PSScriptRoot -Parent) "System-Diagnostics.ps1"
+if (-not (Test-Path $scriptPath)) {
+    throw "Main System-Diagnostics.ps1 script not found at: $scriptPath"
+}
+
+& $scriptPath -Mode Memory -Top $Top
+
+===== END FILE: Analyze-MemoryPressureAndCompression.ps1 =====
+====================================================================================================
+
+====================================================================================================
+FILE 7 OF 26: Analyze-SystemCrashesAndHangs.ps1
+RELATIVE PATH: full-scripts-name-description\Analyze-SystemCrashesAndHangs.ps1
+SIZE (BYTES): 5567
+===== BEGIN FILE: Analyze-SystemCrashesAndHangs.ps1 =====
+<#
+.SYNOPSIS
+    Analyze-SystemCrashesAndHangs - System Crashes, BSOD & Hang Diagnostics Tool.
+    أداة فحص وتتبع أسباب تهنيج وانهيار النظام والشاشة الزرقاء قبل إعادة التشغيل وربط الأخطاء السابقة.
+
+.DESCRIPTION
+    Analyzes unexpected system restarts, BSODs, and application hangs:
+    - Scans System Event Logs for Event IDs 41 (Kernel-Power dirty shutdown), 6008 (Unexpected shutdown), 1001 (BSOD BugCheck).
+    - Correlates pre-crash errors occurring in the 15-minute window immediately preceding each dirty shutdown.
+    - Inspects Application Event Logs for recent Application Hang events.
+    - Highlights culprit drivers, service crashes, or application faults leading up to system instability.
+
+    تُكشف هذه الأداة الأسباب المباشرة لتعليق وتهنيج النظام قبل إعادة التشغيل الفجائية وإبراز أسباب الشاشة الزرقاء (BSOD).
+
+.NOTES
+    Engine: Specialized Standalone Diagnostic Module
+#>
+
+#Requires -Version 5.1
+
+Set-StrictMode -Version 2.0
+$ErrorActionPreference = "Stop"
+
+function Show-Header {
+    param([string]$Title, [ConsoleColor]$Color = [ConsoleColor]::Cyan)
+    $line = "=" * 78
+    Write-Host ""
+    Write-Host $line -ForegroundColor $Color
+    Write-Host ("  " + $Title) -ForegroundColor White
+    Write-Host $line -ForegroundColor $Color
+}
+
+function Show-SystemCrashAnalysis {
+    Clear-Host
+    Show-Header "SYSTEM CRASH & HANG ANALYSIS"
+
+    $daysStr = Read-Host "Enter number of days to analyze [Default: 7]"
+    $Days = 7
+    if ([int]::TryParse($daysStr, [ref]$Days) -eq $false -or $Days -le 0) { $Days = 7 }
+
+    $StartTimeLimit = (Get-Date).AddDays(-$Days)
+
+    Write-Host "`n[+] Scanning System Log for Unexpected Shutdowns & BugChecks (BSOD)..." -ForegroundColor Green
+    
+    $CrashEvents = @()
+    try {
+        $CrashEvents = @(Get-WinEvent -FilterHashtable @{LogName='System'; Id=@(41, 6008, 1001); StartTime=$StartTimeLimit} -ErrorAction Stop | Sort-Object TimeCreated)
+    } catch {
+        Write-Host "  No unexpected shutdown events found in the specified period." -ForegroundColor DarkGray
+    }
+
+    $Incidents = @()
+
+    if ($CrashEvents.Count -gt 0) {
+        Write-Host "  Found $($CrashEvents.Count) crash/unexpected restart events." -ForegroundColor Yellow
+        
+        foreach ($crash in $CrashEvents) {
+            $crashTime = $crash.TimeCreated
+            $windowStart = $crashTime.AddMinutes(-15)
+            
+            # Find probable causes in the 15 mins preceding the crash
+            $precedingSystemErrors = @()
+            try {
+                $precedingSystemErrors = @(Get-WinEvent -FilterHashtable @{LogName='System'; Level=@(1,2,3); StartTime=$windowStart; EndTime=$crashTime} -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne 41 -and $_.Id -ne 6008 -and $_.Id -ne 1001 } | Select-Object -First 5)
+            } catch {}
+
+            $precedingAppErrors = @()
+            try {
+                $precedingAppErrors = @(Get-WinEvent -FilterHashtable @{LogName='Application'; Level=@(1,2); StartTime=$windowStart; EndTime=$crashTime} -ErrorAction SilentlyContinue | Where-Object { $_.ProviderName -match "Application Error|Application Hang|Windows Error Reporting" } | Select-Object -First 5)
+            } catch {}
+
+            $sysErrorsStr = if ($precedingSystemErrors.Count -gt 0) { ($precedingSystemErrors | ForEach-Object { "$($_.ProviderName) (ID: $($_.Id))" }) -join " | " } else { "None" }
+            $appErrorsStr = if ($precedingAppErrors.Count -gt 0) { ($precedingAppErrors | ForEach-Object { "$($_.ProviderName) (ID: $($_.Id))" }) -join " | " } else { "None" }
+
+            $incidentType = switch ($crash.Id) {
+                41 { "Kernel-Power (Dirty Shutdown)" }
+                6008 { "Unexpected Shutdown" }
+                1001 { "BugCheck (BSOD)" }
+                default { "Unknown Crash" }
+            }
+
+            $Incidents += [PSCustomObject]@{
+                IncidentTime = $crashTime
+                Type = $incidentType
+                Message = $crash.Message -replace "`n|`r", " "
+                PrecedingSystemErrors = $sysErrorsStr
+                PrecedingAppErrors = $appErrorsStr
+            }
+        }
+        
+        $Incidents | Format-Table -Property IncidentTime, Type, PrecedingSystemErrors, PrecedingAppErrors -AutoSize -Wrap | Out-Host
+    } else {
+        Write-Host "  No system crashes or unexpected restarts found in the last $Days days." -ForegroundColor Green
+    }
+
+    Write-Host "`n[+] Checking for Recent Application Hangs (Last $Days Days)..." -ForegroundColor Green
+    $AppHangs = @()
+    try {
+        $AppHangsEvents = @(Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Hang'; StartTime=$StartTimeLimit} -ErrorAction Stop)
+        foreach ($hang in $AppHangsEvents) {
+            $AppHangs += [PSCustomObject]@{
+                TimeCreated = $hang.TimeCreated
+                Message = ($hang.Message -split "`n")[0] -replace "`r", ""
+            }
+        }
+        if ($AppHangs.Count -gt 0) {
+            Write-Host "  Found $($AppHangs.Count) Application Hangs." -ForegroundColor Yellow
+            $AppHangs | Format-Table -Property TimeCreated, Message -AutoSize -Wrap | Out-Host
+        } else {
+            Write-Host "  No Application Hangs recorded." -ForegroundColor DarkGray
+        }
+    } catch {
+        Write-Host "  No Application Hangs recorded." -ForegroundColor DarkGray
+    }
+}
+
+Show-SystemCrashAnalysis
+
+===== END FILE: Analyze-SystemCrashesAndHangs.ps1 =====
+====================================================================================================
+
+====================================================================================================
+FILE 8 OF 26: Audit-SecurityPostureAndDefender.ps1
+RELATIVE PATH: full-scripts-name-description\Audit-SecurityPostureAndDefender.ps1
+SIZE (BYTES): 1295
+===== BEGIN FILE: Audit-SecurityPostureAndDefender.ps1 =====
+<#
+.SYNOPSIS
+    Audit-SecurityPostureAndDefender - Comprehensive Security Posture Audit Tool.
+    أداة تدقيق الأمان، فحص حماية Defender، الجدار الناري، والتشفير وسياسات الحماية.
+
+.DESCRIPTION
+    Evaluates system security controls against security best-practice baselines:
+    - Windows Defender real-time protection, signature status, and engine version.
+    - Windows Firewall profile state (Domain, Private, Public).
+    - BitLocker volume encryption status across fixed drives.
+    - User Account Control (UAC) enforcement level and Secure Desktop setting.
+    - SMBv1 legacy protocol presence and Security Event Audit Logging settings.
+
+    تُمكّنك الأداة من تقييم الأمان العام للجهاز والتأكد من إغلاق المنافذ الثغرات وتفعيل خيارات الحماية الأساسية.
+
+.NOTES
+    Engine: System-Diagnostics Master Engine
+    Permissions: Administrator privileges recommended.
+#>
+
+#Requires -Version 5.1
+
+[CmdletBinding()]
+param()
+
+$scriptPath = Join-Path (Split-Path $PSScriptRoot -Parent) "System-Diagnostics.ps1"
+if (-not (Test-Path $scriptPath)) {
+    throw "Main System-Diagnostics.ps1 script not found at: $scriptPath"
+}
+
+& $scriptPath -Mode Posture
+
+===== END FILE: Audit-SecurityPostureAndDefender.ps1 =====
+====================================================================================================
+
+====================================================================================================
+FILE 9 OF 26: Collect-ForensicArtifactsAndPersistence.ps1
+RELATIVE PATH: full-scripts-name-description\Collect-ForensicArtifactsAndPersistence.ps1
+SIZE (BYTES): 1192
+===== BEGIN FILE: Collect-ForensicArtifactsAndPersistence.ps1 =====
+<#
+.SYNOPSIS
+    Collect-ForensicArtifactsAndPersistence - Forensic Artifacts & Persistence Collection Tool.
+    أداة جمع الأدلة الجنائية الرقمية وفحص ملفات التنزيلات والـ DNS وبرامج البداية المترسخة.
+
+.DESCRIPTION
+    Collects forensic privacy and security persistence artifacts:
+    - Download file Zone.Identifier origins (MOTW / Mark of the Web).
+    - Client DNS cache entries and active resolution records.
+    - Windows hosts file modifications and custom domain overrides.
+    - Registry Run keys, Startup folders, and persistence mechanisms.
+
+    تُستخدم الأداة في التحقيق الجنائي الرقمي لكشف أصول الملفات المُنَزَّلة من الإنترنت وكشف التعديلات الخبيثة على مسارات النظام.
+
+.NOTES
+    Engine: System-Diagnostics Master Engine
+#>
+
+#Requires -Version 5.1
+
+[CmdletBinding()]
+param()
+
+$scriptPath = Join-Path (Split-Path $PSScriptRoot -Parent) "System-Diagnostics.ps1"
+if (-not (Test-Path $scriptPath)) {
+    throw "Main System-Diagnostics.ps1 script not found at: $scriptPath"
+}
+
+& $scriptPath -Mode Forensics
+
+===== END FILE: Collect-ForensicArtifactsAndPersistence.ps1 =====
+====================================================================================================
+
+====================================================================================================
+FILE 10 OF 26: Diagnose-AdvancedKernelTimeSeries.ps1
+RELATIVE PATH: full-scripts-name-description\Diagnose-AdvancedKernelTimeSeries.ps1
+SIZE (BYTES): 1463
+===== BEGIN FILE: Diagnose-AdvancedKernelTimeSeries.ps1 =====
+<#
+.SYNOPSIS
+    Diagnose-AdvancedKernelTimeSeries - Advanced Kernel & Time-Series Analysis.
+    أداة الفحص التشخيصي المتقدم لنواة النظام، زوائد الـ DPC، ومقاطعات المعالج وحسب الزمن.
+
+.DESCRIPTION
+    Extends full system diagnostics with deep low-level time-series telemetry:
+    - Processor Kernel Time vs User Time split.
+    - Deferred Procedure Calls (DPC) rate & Interrupt Time bottlenecks.
+    - Cyclic CPU consumption pattern detection across multi-core systems.
+    - Thread-level contention and context switches identification.
+
+    تُستخدم هذه الأداة المتقدمة للتحقيق في حالات التهنيج الناتجة عن تعليق التعريفات أو ضغط المقاطعات البرمجية والنواة.
+
+.PARAMETER SampleSeconds
+    Sampling duration for time-series calculations. Default is 5 seconds.
+    مدة العينات الزمنية بالثواني (الافتراضي 5 ثواني).
+
+.NOTES
+    Engine: System-Diagnostics Master Engine
+    Permissions: Administrator privileges recommended.
+#>
+
+#Requires -Version 5.1
+
+[CmdletBinding()]
+param(
+    [int]$SampleSeconds = 5
+)
+
+$scriptPath = Join-Path (Split-Path $PSScriptRoot -Parent) "System-Diagnostics.ps1"
+if (-not (Test-Path $scriptPath)) {
+    throw "Main System-Diagnostics.ps1 script not found at: $scriptPath"
+}
+
+& $scriptPath -Mode Advanced -SampleSeconds $SampleSeconds
+
+===== END FILE: Diagnose-AdvancedKernelTimeSeries.ps1 =====
+====================================================================================================
+
+====================================================================================================
+FILE 11 OF 26: Diagnose-FullSystemHealthScan.ps1
+RELATIVE PATH: full-scripts-name-description\Diagnose-FullSystemHealthScan.ps1
+SIZE (BYTES): 1954
+===== BEGIN FILE: Diagnose-FullSystemHealthScan.ps1 =====
+<#
+.SYNOPSIS
+    Diagnose-FullSystemHealthScan - Comprehensive System Health & Diagnostics Scan.
+    أداة الفحص التشخيصي الموحد والشامل لكافة مكونات النظام والأمان والتحديثات والعتاد.
+
+.DESCRIPTION
+    Executes a comprehensive health audit across all system subsystems:
+    - Resource usage (CPU, Memory pressure, Disk latency, Volume capacity).
+    - Windows Defender health, definition freshness, and real-time protection status.
+    - Windows Update service status, pending reboots, and update cache integrity.
+    - Device Driver health codes and hardware error events.
+    - Scheduled Tasks health and autostart programs audit.
+
+    يقوم هذا السكريبت بإجراء مسح وإحصاء شامل لجميع مكونات وأجهزة وبرمجيات الويندوز للتأكد من سلامة النظام وتوليد تقارير مفصلة.
+
+.PARAMETER AutoFix
+    Enables conservative, automated remediation profile after completing the scan.
+    تفعيل خيار الإصلاح التلقائي المحافظ للمشاكل المكتشفة.
+
+.PARAMETER SaveToDatabase
+    Saves the completed diagnostic results into the SQLite historical database.
+    حفظ النتائج والتوصيات في قاعدة بيانات SQLite التاريخية.
+
+.NOTES
+    Engine: System-Diagnostics Master Engine
+    Permissions: Administrator recommended for complete system hardware & defender auditing.
+#>
+
+#Requires -Version 5.1
+
+[CmdletBinding()]
+param(
+    [switch]$AutoFix,
+    [switch]$SaveToDatabase
+)
+
+$scriptPath = Join-Path (Split-Path $PSScriptRoot -Parent) "System-Diagnostics.ps1"
+if (-not (Test-Path $scriptPath)) {
+    throw "Main System-Diagnostics.ps1 script not found at: $scriptPath"
+}
+
+$params = @{ Mode = "Full" }
+if ($AutoFix) { $params["AutoFix"] = $true }
+if ($SaveToDatabase) { $params["SaveToDatabase"] = $true }
+
+& $scriptPath @params
+
+===== END FILE: Diagnose-FullSystemHealthScan.ps1 =====
+====================================================================================================
+
+====================================================================================================
+FILE 12 OF 26: Diagnose-InstantSystemSnapshot.ps1
+RELATIVE PATH: full-scripts-name-description\Diagnose-InstantSystemSnapshot.ps1
+SIZE (BYTES): 1728
+===== BEGIN FILE: Diagnose-InstantSystemSnapshot.ps1 =====
+<#
+.SYNOPSIS
+    Diagnose-InstantSystemSnapshot - Real-Time System & Network Diagnostic Snapshot.
+    أداة الفحص التشخيصي السريع والمباشر لموارد النظام والشبكة.
+
+.DESCRIPTION
+    Performs a fast, non-intrusive real-time diagnostic scan of core system components:
+    - Processor (CPU) utilization and top process consumers.
+    - Physical RAM and virtual memory commitment.
+    - Fixed storage volume capacities and free space.
+    - Network adapter status, IP configurations, and active connections.
+
+    هذا السكريبت يمنحك لقطة شاشة تشخيصية فورية وسريعة لمعرفة حالة المعالج، الذاكرة، الأقراص، والشبكة بدون الانتظار لفترات طويلة.
+
+.PARAMETER SampleSeconds
+    The duration in seconds to sample process CPU and network statistics. Default is 3 seconds.
+    مدة فحص وتجميع البيانات بالثواني (الافتراضي 3 ثواني).
+
+.PARAMETER Top
+    Number of top memory and CPU consuming processes to include in tables. Default is 15.
+    عدد البرامج الأكثر استهلاكاً للموارد المراد عرضها في الجداول.
+
+.NOTES
+    Engine: System-Diagnostics Master Engine
+    Permissions: Read-only diagnostic (Current User permissions required)
+#>
+
+#Requires -Version 5.1
+
+[CmdletBinding()]
+param(
+    [int]$SampleSeconds = 3,
+    [int]$Top = 15
+)
+
+$scriptPath = Join-Path (Split-Path $PSScriptRoot -Parent) "System-Diagnostics.ps1"
+if (-not (Test-Path $scriptPath)) {
+    throw "Main System-Diagnostics.ps1 script not found at: $scriptPath"
+}
+
+& $scriptPath -Mode Instant -SampleSeconds $SampleSeconds -Top $Top
+
+===== END FILE: Diagnose-InstantSystemSnapshot.ps1 =====
+====================================================================================================
+
+====================================================================================================
+FILE 13 OF 26: Diagnose-NetworkQualityAndBufferbloat.ps1
+RELATIVE PATH: full-scripts-name-description\Diagnose-NetworkQualityAndBufferbloat.ps1
+SIZE (BYTES): 1211
+===== BEGIN FILE: Diagnose-NetworkQualityAndBufferbloat.ps1 =====
+<#
+.SYNOPSIS
+    Diagnose-NetworkQualityAndBufferbloat - Network Quality, Jitter & Bufferbloat Diagnostic Tool.
+    أداة تشخيص جودة اتصال الشبكة، حساب التذبذب والتقطيع الجوهري (Jitter) وتضخم التخزين (Bufferbloat).
+
+.DESCRIPTION
+    Executes in-depth diagnostics of network connection reliability and line quality:
+    - Wi-Fi signal strength, channel interference, and power-saving modes.
+    - Packet loss %, ping latency summary, and jitter calculation.
+    - Bufferbloat latency spike testing under simulated link load.
+    - Path Maximum Transmission Unit (MTU) discovery and fragmentation check.
+
+    تُعتبر هذه الأداة مثالية لتحديد سبب التقطيع في المكالمات أو الألعاب أو تصفح المواقع ومعرفة مشاكل المودم أو الـ Wi-Fi.
+
+.NOTES
+    Engine: System-Diagnostics Master Engine
+#>
+
+#Requires -Version 5.1
+
+[CmdletBinding()]
+param()
+
+$scriptPath = Join-Path (Split-Path $PSScriptRoot -Parent) "System-Diagnostics.ps1"
+if (-not (Test-Path $scriptPath)) {
+    throw "Main System-Diagnostics.ps1 script not found at: $scriptPath"
+}
+
+& $scriptPath -Mode Network
+
+===== END FILE: Diagnose-NetworkQualityAndBufferbloat.ps1 =====
+====================================================================================================
+
+====================================================================================================
+FILE 14 OF 26: Invoke-ConservativeSystemAutoFix.ps1
+RELATIVE PATH: full-scripts-name-description\Invoke-ConservativeSystemAutoFix.ps1
+SIZE (BYTES): 1511
+===== BEGIN FILE: Invoke-ConservativeSystemAutoFix.ps1 =====
+<#
+.SYNOPSIS
+    Invoke-ConservativeSystemAutoFix - Conservative AutoFix & Safe Remediation Tool.
+    أداة الإصلاح الذاتي المحافظ والتنظيف الآمن للملفات المؤقتة واستعادة خدمات الويندوز الحيوية.
+
+.DESCRIPTION
+    Applies evidence-based, conservative system remediations without destructive changes:
+    - Safely cleans aged user/system temporary folders without removing active locks.
+    - Recovers stopped essential core Windows services (wuauserv, bits, sysmain).
+    - Logs every single modification with before/after state to enable full rollback.
+    - Never disables Defender, terminates user apps, or forces reboots automatically.
+
+    تُنفّذ الأداة حزمة إصلاح آمنة جداً تضمن تسريع الجهاز وتنظيفه دون تخريب الإعدادات أو المساس بالبيانات الشخصية.
+
+.PARAMETER Force
+    Suppresses interactive confirmation prompts for non-destructive actions.
+    تجاوز التأكيد اليدوي للإصلاحات الآمنة.
+
+.NOTES
+    Engine: System-Diagnostics Master Engine
+#>
+
+#Requires -Version 5.1
+
+[CmdletBinding()]
+param(
+    [switch]$Force
+)
+
+$scriptPath = Join-Path (Split-Path $PSScriptRoot -Parent) "System-Diagnostics.ps1"
+if (-not (Test-Path $scriptPath)) {
+    throw "Main System-Diagnostics.ps1 script not found at: $scriptPath"
+}
+
+$params = @{ Mode = "Fix" }
+if ($Force) { $params["Force"] = $true }
+
+& $scriptPath @params
+
+===== END FILE: Invoke-ConservativeSystemAutoFix.ps1 =====
+====================================================================================================
+
+====================================================================================================
+FILE 15 OF 26: Invoke-SystemRemediationRollback.ps1
+RELATIVE PATH: full-scripts-name-description\Invoke-SystemRemediationRollback.ps1
+SIZE (BYTES): 1451
+===== BEGIN FILE: Invoke-SystemRemediationRollback.ps1 =====
+<#
+.SYNOPSIS
+    Invoke-SystemRemediationRollback - Remediation Action Rollback Tool.
+    أداة التراجع الأمني الآمن عن أي تعديلات أو إصلاحات تم تنفيذها سابقاً.
+
+.DESCRIPTION
+    Rolls back recorded system remediation changes using saved rollback metadata:
+    - Restores previous service startup configuration states.
+    - Reverts registry alterations made during registry health repairs.
+    - Verifies rollback log integrity before applying any reverse operations.
+    - Identifies non-reversible actions (such as deleted temp files) explicitly.
+
+    تُمكّنك الأداة من العودة إلى الحالة السابقة للنظام في حال واجهت أي تغيير غير مرغوب فيه بعد الإصلاح.
+
+.PARAMETER Force
+    Suppresses interactive confirmation prompts.
+    تجاوز التأكيد اليدوي أثناء استعادة الإعدادات.
+
+.NOTES
+    Engine: System-Diagnostics Master Engine
+    Permissions: Requires Administrator privileges.
+#>
+
+#Requires -Version 5.1
+#Requires -RunAsAdministrator
+
+[CmdletBinding()]
+param(
+    [switch]$Force
+)
+
+$scriptPath = Join-Path (Split-Path $PSScriptRoot -Parent) "System-Diagnostics.ps1"
+if (-not (Test-Path $scriptPath)) {
+    throw "Main System-Diagnostics.ps1 script not found at: $scriptPath"
+}
+
+$params = @{ Mode = "Rollback" }
+if ($Force) { $params["Force"] = $true }
+
+& $scriptPath @params
+
+===== END FILE: Invoke-SystemRemediationRollback.ps1 =====
+====================================================================================================
+
+====================================================================================================
+FILE 16 OF 26: Manage-BackgroundWindowsServices.ps1
+RELATIVE PATH: full-scripts-name-description\Manage-BackgroundWindowsServices.ps1
+SIZE (BYTES): 1185
+===== BEGIN FILE: Manage-BackgroundWindowsServices.ps1 =====
+<#
+.SYNOPSIS
+    Manage-BackgroundWindowsServices - Background Windows Services Manager.
+    أداة فحص وإدارة خدمات الويندوز وحالات البدء وإيقاف الخدمات المسببة للبطء.
+
+.DESCRIPTION
+    Provides guided management for background Windows services:
+    - Lists running services grouped by startup type (Automatic, Manual, Disabled).
+    - Identifies non-essential third-party services consuming memory or CPU.
+    - Allows stopping unnecessary background services safely.
+    - Reconfigures startup types with explicit Administrator checks.
+
+    تُساعدك في إيقاف الخدمات الثقيلة أو غيرة الضرورية لتسريع الويندوز وتخفيف استهلاك الموارد.
+
+.NOTES
+    Engine: System-Diagnostics Master Engine
+    Permissions: Requires Administrator privileges.
+#>
+
+#Requires -Version 5.1
+#Requires -RunAsAdministrator
+
+[CmdletBinding()]
+param()
+
+$scriptPath = Join-Path (Split-Path $PSScriptRoot -Parent) "System-Diagnostics.ps1"
+if (-not (Test-Path $scriptPath)) {
+    throw "Main System-Diagnostics.ps1 script not found at: $scriptPath"
+}
+
+& $scriptPath -Mode Services
+
+===== END FILE: Manage-BackgroundWindowsServices.ps1 =====
+====================================================================================================
+
+====================================================================================================
+FILE 17 OF 26: Manage-KnownDevelopmentRuntimes.ps1
+RELATIVE PATH: full-scripts-name-description\Manage-KnownDevelopmentRuntimes.ps1
+SIZE (BYTES): 1145
+===== BEGIN FILE: Manage-KnownDevelopmentRuntimes.ps1 =====
+<#
+.SYNOPSIS
+    Manage-KnownDevelopmentRuntimes - Known Development Runtimes & Applications Manager.
+    أداة إدارة وتجميع تطبيقات التطوير والمحاكيات المتخصصة (VS Code, QEMU, Android, Chrome).
+
+.DESCRIPTION
+    Groups and manages heavy developer application stacks:
+    - VS Code / IDE instances, Language Servers, and extension processes.
+    - Browsers (Google Chrome, Microsoft Edge, Brave) and worker helper processes.
+    - Emulators and Virtualization (Android Emulator, QEMU, WSL, Docker).
+    - Network utilities (Cloudflare WARP, VPNs) and .NET / Python runtimes.
+
+    تُسهل عليك الأداة فهم وتجميع الاستهلاكات الضخمة لأدوات البرمجة والمحاكيات وإدارتها كمنظومة واحدة.
+
+.NOTES
+    Engine: System-Diagnostics Master Engine
+#>
+
+#Requires -Version 5.1
+
+[CmdletBinding()]
+param()
+
+$scriptPath = Join-Path (Split-Path $PSScriptRoot -Parent) "System-Diagnostics.ps1"
+if (-not (Test-Path $scriptPath)) {
+    throw "Main System-Diagnostics.ps1 script not found at: $scriptPath"
+}
+
+& $scriptPath -Mode Applications
+
+===== END FILE: Manage-KnownDevelopmentRuntimes.ps1 =====
+====================================================================================================
+
+====================================================================================================
+FILE 18 OF 26: Manage-ListeningPortsAndConnections.ps1
+RELATIVE PATH: full-scripts-name-description\Manage-ListeningPortsAndConnections.ps1
+SIZE (BYTES): 1171
+===== BEGIN FILE: Manage-ListeningPortsAndConnections.ps1 =====
+<#
+.SYNOPSIS
+    Manage-ListeningPortsAndConnections - Listening Ports & Active Connections Manager.
+    أداة ربط المنافذ المفتوحة بالعمليات وإغلاق المنافذ المجهولة أو المشبوهة.
+
+.DESCRIPTION
+    Maps active TCP and UDP listening ports to owning Windows processes and services:
+    - Lists active listening sockets with PID, Process Name, and Service Name.
+    - Resolves network endpoint bindings for web servers, dev environments, and remote access.
+    - Allows terminating a process by its open port number after confirmation.
+
+    تُساعدك في معرفة أي أداة أو برنامج يفتح منافذ في جهازك وإغلاق المنافذ المفتوحة بدون إذن.
+
+.NOTES
+    Engine: System-Diagnostics Master Engine
+    Permissions: Requires Administrator privileges.
+#>
+
+#Requires -Version 5.1
+#Requires -RunAsAdministrator
+
+[CmdletBinding()]
+param()
+
+$scriptPath = Join-Path (Split-Path $PSScriptRoot -Parent) "System-Diagnostics.ps1"
+if (-not (Test-Path $scriptPath)) {
+    throw "Main System-Diagnostics.ps1 script not found at: $scriptPath"
+}
+
+& $scriptPath -Mode Ports
+
+===== END FILE: Manage-ListeningPortsAndConnections.ps1 =====
+====================================================================================================
+
+====================================================================================================
+FILE 19 OF 26: Manage-SqliteHistoryAndComparisons.ps1
+RELATIVE PATH: full-scripts-name-description\Manage-SqliteHistoryAndComparisons.ps1
+SIZE (BYTES): 1169
+===== BEGIN FILE: Manage-SqliteHistoryAndComparisons.ps1 =====
+<#
+.SYNOPSIS
+    Manage-SqliteHistoryAndComparisons - SQLite Diagnostic History & Comparison Tool.
+    أداة حفظ وتصفح ومقارنة تقارير الفحص التشخيصية عبر قاعدة بيانات SQLite.
+
+.DESCRIPTION
+    Manages persistent SQLite diagnostic scan history and multi-run comparisons:
+    - Saves complete diagnostic JSON snapshots into local SQLite database.
+    - Browses historical diagnostic readings and severity trend summaries.
+    - Compares Before/After diagnostic runs to verify remediation performance gains.
+    - Exports historical database records with privacy redaction.
+
+    تُوفر لك قاعدة بيانات متكاملة لتتبع أداء الجهاز على مدار الأسابيع والأشهر ومقارنة نتائج الأداء قبل وبعد أي صيانة.
+
+.NOTES
+    Engine: System-Diagnostics Master Engine
+#>
+
+#Requires -Version 5.1
+
+[CmdletBinding()]
+param()
+
+$scriptPath = Join-Path (Split-Path $PSScriptRoot -Parent) "System-Diagnostics.ps1"
+if (-not (Test-Path $scriptPath)) {
+    throw "Main System-Diagnostics.ps1 script not found at: $scriptPath"
+}
+
+& $scriptPath -Mode Database
+
+===== END FILE: Manage-SqliteHistoryAndComparisons.ps1 =====
+====================================================================================================
+
+====================================================================================================
+FILE 20 OF 26: Manage-WindowsDefenderExclusions.ps1
+RELATIVE PATH: full-scripts-name-description\Manage-WindowsDefenderExclusions.ps1
+SIZE (BYTES): 1608
+===== BEGIN FILE: Manage-WindowsDefenderExclusions.ps1 =====
+<#
+.SYNOPSIS
+    Manage-WindowsDefenderExclusions - Windows Defender Health & Exclusions Manager.
+    أداة إدارة استثناءات وفحوصات ويندوز Defender وحماية مسارات مشاريع البرمجة.
+
+.DESCRIPTION
+    Manages Windows Defender real-time protection and project exclusions safely:
+    - Inspects existing Defender exclusions (Path, Process, Extension).
+    - Validates project paths to prevent broad/system-wide exclusion risks.
+    - Adds narrow, verified local project exclusions to prevent build slowdowns.
+    - Manages scheduled scan timings and temporary protection pauses.
+
+    تُساعدك في تسريع البناء ومجموعات البرمجة بتطبيق استثناءات ضيقة وآمنة لمسارات المشاريع دون تدمير حماية النظام.
+
+.PARAMETER ProjectPath
+    Explicit path to a trusted local project folder eligible for exclusion.
+    مسار المجلد البرمجي المحلي الموثوق لإضافته كاستثناء.
+
+.NOTES
+    Engine: System-Diagnostics Master Engine
+    Permissions: Requires Administrator privileges.
+#>
+
+#Requires -Version 5.1
+#Requires -RunAsAdministrator
+
+[CmdletBinding()]
+param(
+    [string]$ProjectPath = $null
+)
+
+$scriptPath = Join-Path (Split-Path $PSScriptRoot -Parent) "System-Diagnostics.ps1"
+if (-not (Test-Path $scriptPath)) {
+    throw "Main System-Diagnostics.ps1 script not found at: $scriptPath"
+}
+
+$params = @{ Mode = "Defender" }
+if (-not [string]::IsNullOrWhiteSpace($ProjectPath)) { $params["ProjectPath"] = $ProjectPath }
+
+& $scriptPath @params
+
+===== END FILE: Manage-WindowsDefenderExclusions.ps1 =====
+====================================================================================================
+
+====================================================================================================
+FILE 21 OF 26: Manage-WindowsUpdateHealthAndRepair.ps1
+RELATIVE PATH: full-scripts-name-description\Manage-WindowsUpdateHealthAndRepair.ps1
+SIZE (BYTES): 1229
+===== BEGIN FILE: Manage-WindowsUpdateHealthAndRepair.ps1 =====
+<#
+.SYNOPSIS
+    Manage-WindowsUpdateHealthAndRepair - Windows Update Health & Preserved-Cache Repair Tool.
+    أداة صيانة خدمات تحديثات الويندوز، كشف تعليق التحديثات، وإصلاح الـ Cache المحفوظ آمنياً.
+
+.DESCRIPTION
+    Audits Windows Update system health and resolves update hangs safely:
+    - Verifies status of wuauserv, BITS, cryptsvc, and trustedinstaller services.
+    - Checks pending reboot states and servicing stack locks.
+    - Performs preserved-cache repair without deleting download history blindly.
+    - Recovers update components safely with full rollback logging.
+
+    تُمكّنك الأداة من معالجة التعليق والبطء الناتج عن تحديثات الويندوز المتعثرة بشكل آمن.
+
+.NOTES
+    Engine: System-Diagnostics Master Engine
+    Permissions: Requires Administrator privileges.
+#>
+
+#Requires -Version 5.1
+#Requires -RunAsAdministrator
+
+[CmdletBinding()]
+param()
+
+$scriptPath = Join-Path (Split-Path $PSScriptRoot -Parent) "System-Diagnostics.ps1"
+if (-not (Test-Path $scriptPath)) {
+    throw "Main System-Diagnostics.ps1 script not found at: $scriptPath"
+}
+
+& $scriptPath -Mode Updates
+
+===== END FILE: Manage-WindowsUpdateHealthAndRepair.ps1 =====
+====================================================================================================
+
+====================================================================================================
+FILE 22 OF 26: Measure-NetworkThroughputAndBandwidth.ps1
+RELATIVE PATH: full-scripts-name-description\Measure-NetworkThroughputAndBandwidth.ps1
+SIZE (BYTES): 1088
+===== BEGIN FILE: Measure-NetworkThroughputAndBandwidth.ps1 =====
+<#
+.SYNOPSIS
+    Measure-NetworkThroughputAndBandwidth - Quick Network Speed & Bandwidth Tool.
+    أداة قياس سرعة نقل بيانات الشبكة وتصنيف البرامج الأكثر استهلاكاً للباندويث.
+
+.DESCRIPTION
+    Performs fast real-time network throughput diagnostic:
+    - Measures active network interface send/receive rates (KB/s - MB/s).
+    - Samples per-process network I/O activity over short interval.
+    - Ranks top processes consuming network bandwidth.
+    - Tests basic internet accessibility to configured targets.
+
+    تُساعدك في معرفة سرعة الاستهلاك الحالية للشبكة وكشف أي برنامج يقوم بالتنزيل أو الرفع في الخلفية.
+
+.NOTES
+    Engine: System-Diagnostics Master Engine
+#>
+
+#Requires -Version 5.1
+
+[CmdletBinding()]
+param()
+
+$scriptPath = Join-Path (Split-Path $PSScriptRoot -Parent) "System-Diagnostics.ps1"
+if (-not (Test-Path $scriptPath)) {
+    throw "Main System-Diagnostics.ps1 script not found at: $scriptPath"
+}
+
+& $scriptPath -Mode QuickNet
+
+===== END FILE: Measure-NetworkThroughputAndBandwidth.ps1 =====
+====================================================================================================
+
+====================================================================================================
+FILE 23 OF 26: Monitor-ChromePerformanceAndCache.ps1
+RELATIVE PATH: full-scripts-name-description\Monitor-ChromePerformanceAndCache.ps1
+SIZE (BYTES): 9792
+===== BEGIN FILE: Monitor-ChromePerformanceAndCache.ps1 =====
+<#
+.SYNOPSIS
+    Monitor-ChromePerformanceAndCache - Real-Time Chrome Performance & Protected Process Monitor.
+    أداة مراقبة أداء متصفح جوجل كروم، إنهاء التبويبات المتضخمة آمنياً، وتنظيف الـ Cache.
+
+.DESCRIPTION
+    Continuously monitors Google Chrome process tree and memory consumption:
+    - Ranks top 10 memory-consuming Chrome processes (Renderers, GPU, Extensions).
+    - Detects and tags the main Chrome browser window process as [MAIN PROTECTED] to prevent accidental browser crashes.
+    - Provides interactive hotkeys to kill specific high-RAM tab PIDs without closing main browser window.
+    - Performs automatic cache cleanup (Code Cache, GPUCache) and safe browser restarts.
+
+    تُتيح لك تحسين أداء متصفح كروم وإغلاق الإضافات والتبويبات المسببة للبطء دون فقدان جلسة التصفح أو إغلاق المتصفح كاملاً.
+
+.NOTES
+    Engine: Specialized Standalone Diagnostic Module
+#>
+
+#Requires -Version 5.1
+
+Set-StrictMode -Version 2.0
+$ErrorActionPreference = "Stop"
+
+function Invoke-ChromeMonitor {
+    Clear-Host
+    Write-Host "==============================================================================" -ForegroundColor Cyan
+    Write-Host "  CHROME PERFORMANCE MONITOR" -ForegroundColor White
+    Write-Host "==============================================================================" -ForegroundColor Cyan
+
+    $BrowserName = "chrome"
+    $RefreshRateSeconds = 3
+    $WarningLimitMB = 800
+
+    function Local-Restart-Chrome {
+        Write-Host "`nRestarting Chrome..." -ForegroundColor Yellow
+        try {
+            Get-Process -Name $BrowserName -ErrorAction Stop | Stop-Process -Force
+            Start-Sleep -Seconds 2
+            Start-Process "chrome.exe"
+            Write-Host "Chrome restarted successfully." -ForegroundColor Green
+        }
+        catch {
+            Write-Host "Failed to restart Chrome: $_" -ForegroundColor Red
+        }
+    }
+
+    function Local-Clear-ChromeCache {
+        Write-Host "`nClearing Chrome cache..." -ForegroundColor Yellow
+        $confirmation = Read-Host "This will close all Chrome windows and delete the cache. Continue? (y/n)"
+        if ($confirmation -ne 'y') {
+            Write-Host "Cache clear aborted." -ForegroundColor Gray
+            return
+        }
+
+        try {
+            Get-Process -Name $BrowserName -ErrorAction SilentlyContinue | Stop-Process -Force
+            Start-Sleep -Seconds 2
+
+            $cachePaths = @(
+                "$env:LOCALAPPDATA\Google\Chrome\User Data\*\Cache",
+                "$env:LOCALAPPDATA\Google\Chrome\User Data\*\Code Cache",
+                "$env:LOCALAPPDATA\Google\Chrome\User Data\*\GPUCache"
+            )
+
+            foreach ($pattern in $cachePaths) {
+                Get-ChildItem -Path $pattern -Directory -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+            }
+
+            Write-Host "Cache cleared. Starting Chrome..." -ForegroundColor Green
+            Start-Process "chrome.exe"
+        }
+        catch {
+            Write-Host "Error clearing cache: $_" -ForegroundColor Red
+        }
+    }
+
+    Write-Host "Chrome Performance Monitor - Hotkeys: [K]ill PID  [A]uto-kill over limit  [C]lear cache  [R]estart  [Q]uit" -ForegroundColor Cyan
+    Write-Host "Press a key during refresh...`n" -ForegroundColor Yellow
+
+    while ($true) {
+        $allProcesses = Get-Process -Name $BrowserName -ErrorAction SilentlyContinue
+
+        if (-not $allProcesses) {
+            Clear-Host
+            Write-Host "==============================================================================" -ForegroundColor Cyan
+            Write-Host "  CHROME PERFORMANCE MONITOR" -ForegroundColor White
+            Write-Host "==============================================================================" -ForegroundColor Cyan
+            Write-Host "`nChrome is not running." -ForegroundColor Green
+            Write-Host "Hotkeys: [C]lear cache  [R]estart  [Q]uit" -ForegroundColor Cyan
+            Write-Host "Press a key during refresh...`n" -ForegroundColor Yellow
+            $processCount = 0
+            $totalMemMB = 0
+        } else {
+            $mainPids = @($allProcesses | Where-Object { ![string]::IsNullOrWhiteSpace($_.MainWindowTitle) } | Select-Object -ExpandProperty Id)
+            $totalMemMB = [math]::Round(($allProcesses | Measure-Object WorkingSet -Sum).Sum / 1MB, 2)
+            $processCount = $allProcesses.Count
+
+            $topProcesses = $allProcesses |
+            Select-Object Id,
+            @{Name = "RAM(MB)"; Expression = { [math]::Round($_.WorkingSet / 1MB, 2) } },
+            @{Name = "CPU"; Expression = { [math]::Round($_.CPU, 2) } } |
+            Sort-Object "RAM(MB)" -Descending |
+            Select-Object -First 10
+
+            Clear-Host
+            Write-Host "==============================================================================" -ForegroundColor Cyan
+            Write-Host "  CHROME PERFORMANCE MONITOR" -ForegroundColor White
+            Write-Host "==============================================================================" -ForegroundColor Cyan
+            Write-Host "Hotkeys: [K]ill PID  [A]uto-kill over limit  [C]lear cache  [R]estart  [Q]uit" -ForegroundColor Cyan
+            Write-Host ("Total Chrome RAM: {0} MB  |  Processes: {1}" -f $totalMemMB, $processCount) -ForegroundColor White
+            Write-Host ("Warning limit: {0} MB`n" -f $WarningLimitMB) -ForegroundColor DarkYellow
+            Write-Host "Top 10 memory consumers:" -ForegroundColor White
+            Write-Host "PID        RAM(MB)   CPU      TYPE" -ForegroundColor Gray
+            Write-Host "------     -------   ----     ----" -ForegroundColor Gray
+
+            foreach ($proc in $topProcesses) {
+                $typeTag = if ($proc.Id -in $mainPids) { "[MAIN PROTECTED]" } else { "" }
+                $line = "{0,-10} {1,8} {2,8}    {3}" -f $proc.Id, $proc.'RAM(MB)', $proc.CPU, $typeTag
+                
+                if ($proc.'RAM(MB)' -gt $WarningLimitMB) {
+                    Write-Host $line -ForegroundColor Red
+                }
+                else {
+                    Write-Host $line -ForegroundColor Gray
+                }
+            }
+        }
+
+        Write-Host ("`nLast refresh: {0:HH:mm:ss}" -f (Get-Date)) -ForegroundColor DarkGray
+
+        $startTime = Get-Date
+        do {
+            if ([Console]::KeyAvailable) {
+                $key = [Console]::ReadKey($true)
+
+                switch ($key.Key) {
+                    'K' {
+                        if ($processCount -gt 0) {
+                            $pidInput = Read-Host "`nEnter Process ID to kill"
+                            try {
+                                $pidInt = [int]$pidInput
+                                if ($pidInt -in $mainPids) {
+                                    Write-Host "ACTION BLOCKED: Process $pidInt is a MAIN Chrome process. Cannot kill." -ForegroundColor Red
+                                    break
+                                }
+
+                                $procToKill = Get-Process -Id $pidInt -ErrorAction Stop
+                                if ($procToKill.ProcessName -eq $BrowserName) {
+                                    $procToKill | Stop-Process -Force
+                                    Write-Host "Process $pidInt killed." -ForegroundColor Green
+                                }
+                                else {
+                                    Write-Host "Process $pidInt is not a Chrome process." -ForegroundColor Red
+                                }
+                            }
+                            catch {
+                                Write-Host "Invalid PID or could not kill process: $_" -ForegroundColor Red
+                            }
+                        }
+                        break
+                    }
+                    'A' {
+                        if ($processCount -gt 0) {
+                            $confirm = Read-Host "`nKill ALL Chrome child processes using more than $WarningLimitMB MB? (y/n)"
+                            if ($confirm -eq 'y') {
+                                $overLimit = $allProcesses | Where-Object { ($_.WorkingSet / 1MB) -gt $WarningLimitMB -and $_.Id -notin $mainPids }
+                                if ($overLimit) {
+                                    $overLimit | Stop-Process -Force
+                                    Write-Host "Killed $($overLimit.Count) child process(es) over limit." -ForegroundColor Green
+                                }
+                                else {
+                                    Write-Host "No child processes exceed the limit." -ForegroundColor Yellow
+                                }
+                            }
+                            else {
+                                Write-Host "Auto-kill aborted." -ForegroundColor Gray
+                            }
+                        }
+                        break
+                    }
+                    'C' {
+                        Local-Clear-ChromeCache
+                        break
+                    }
+                    'R' {
+                        Local-Restart-Chrome
+                        break
+                    }
+                    'Q' {
+                        Write-Host "`nExiting monitor..." -ForegroundColor Cyan
+                        return
+                    }
+                    default {
+                        break
+                    }
+                }
+                break
+            }
+            Start-Sleep -Milliseconds 100
+        } while ((Get-Date) - $startTime).TotalSeconds -lt $RefreshRateSeconds
+    }
+}
+
+Invoke-ChromeMonitor
+
+===== END FILE: Monitor-ChromePerformanceAndCache.ps1 =====
+====================================================================================================
+
+====================================================================================================
+FILE 24 OF 26: Monitor-RealtimeMemoryAndHandleLeaks.ps1
+RELATIVE PATH: full-scripts-name-description\Monitor-RealtimeMemoryAndHandleLeaks.ps1
+SIZE (BYTES): 1454
+===== BEGIN FILE: Monitor-RealtimeMemoryAndHandleLeaks.ps1 =====
+<#
+.SYNOPSIS
+    Monitor-RealtimeMemoryAndHandleLeaks - Real-Time Resource Leak Detector.
+    أداة المراقب الحي لكشف تسريب الذاكرة (Memory Leak) والمقابض (Handle Leaks) المستمر.
+
+.DESCRIPTION
+    Runs interactive real-time monitoring over consecutive sampling intervals:
+    - Tracks per-process Working Set growth trend over time.
+    - Monitors OS kernel handle allocation growth per process.
+    - Highlights processes showing sustained resource leaks during stable workloads.
+    - Helps diagnose software that degrades system responsiveness over long uptime.
+
+    تُستخدم الأداة لمراقبة البرامج التي تزداد استهلاكاتها للذاكرة والمقابض باستمرار لمعرفة التسريبات وتحديد البرامج المسببة للهبوط التدريجي في الأداء.
+
+.PARAMETER Interval
+    Monitoring interval in seconds between refresh cycles. Default is 5 seconds.
+    الفترة الزمنية بالثواني بين كل تحديث وآخر.
+
+.NOTES
+    Engine: System-Diagnostics Master Engine
+#>
+
+#Requires -Version 5.1
+
+[CmdletBinding()]
+param(
+    [int]$Interval = 5
+)
+
+$scriptPath = Join-Path (Split-Path $PSScriptRoot -Parent) "System-Diagnostics.ps1"
+if (-not (Test-Path $scriptPath)) {
+    throw "Main System-Diagnostics.ps1 script not found at: $scriptPath"
+}
+
+& $scriptPath -Mode Monitor -SampleSeconds $Interval
+
+===== END FILE: Monitor-RealtimeMemoryAndHandleLeaks.ps1 =====
+====================================================================================================
+
+====================================================================================================
+FILE 25 OF 26: Repair-ExplorerHandleLeaksAndShellExts.ps1
+RELATIVE PATH: full-scripts-name-description\Repair-ExplorerHandleLeaksAndShellExts.ps1
+SIZE (BYTES): 3982
+===== BEGIN FILE: Repair-ExplorerHandleLeaksAndShellExts.ps1 =====
+<#
+.SYNOPSIS
+    Repair-ExplorerHandleLeaksAndShellExts - Explorer.exe Handle Leak Diagnostics & Shell Extension Repair Tool.
+    أداة تشخيص تسريب المقابض لعملية explorer.exe وإعادة تشغيل واجهة النظام وتدقيق الـ Shell Extensions.
+
+.DESCRIPTION
+    Monitors Windows File Explorer (explorer.exe) process health and handles leaks:
+    - Queries active handle count, working set RAM (MB), and thread count for explorer.exe.
+    - Evaluates handle count against customizable warning thresholds (Default: 5000 handles).
+    - Offers force-restarting explorer.exe to safely release leaked OS handle resources.
+    - Audits Approved Shell Extensions (COM objects) registered in HKLM Registry to detect buggy shell context menus.
+
+    تُحل الأداة مشاكل تهنيج بطئ سطح المكتب ومتصفح الملفات والحد من استنزاف المقابض والذاكرة المترسبة.
+
+.NOTES
+    Engine: Specialized Standalone Diagnostic Module
+#>
+
+#Requires -Version 5.1
+
+Set-StrictMode -Version 2.0
+$ErrorActionPreference = "Stop"
+
+function Show-Header {
+    param([string]$Title, [ConsoleColor]$Color = [ConsoleColor]::Cyan)
+    $line = "=" * 78
+    Write-Host ""
+    Write-Host $line -ForegroundColor $Color
+    Write-Host ("  " + $Title) -ForegroundColor White
+    Write-Host $line -ForegroundColor $Color
+}
+
+function Write-StatusLine {
+    param([string]$Label, [string]$Value)
+    Write-Host ("  {0,-24}: {1}" -f $Label, $Value) -ForegroundColor Gray
+}
+
+function Show-ExplorerDiagnostics {
+    Clear-Host
+    Show-Header "EXPLORER.EXE HANDLE DIAGNOSTICS & REPAIR"
+
+    $HandleThreshold = 5000
+    $userThreshold = Read-Host "Enter handle threshold for explorer.exe [Default: 5000]"
+    if ([int]::TryParse($userThreshold, [ref]$HandleThreshold) -and $HandleThreshold -gt 0) {} else { $HandleThreshold = 5000 }
+
+    $explorerProc = Get-Process -Name explorer -ErrorAction SilentlyContinue
+    if (-not $explorerProc) {
+        Write-Host "[-] explorer.exe is not currently running!" -ForegroundColor Red
+        return
+    }
+
+    $currentHandles = $explorerProc.HandleCount
+    $workingSetMB   = [math]::Round($explorerProc.WorkingSet64 / 1MB, 2)
+    $threadsCount   = $explorerProc.Threads.Count
+
+    Write-StatusLine -Label "Explorer PID" -Value $($explorerProc.Id)
+    Write-StatusLine -Label "Current Handles" -Value $currentHandles
+    Write-StatusLine -Label "Working Set (RAM)" -Value "$workingSetMB MB"
+    Write-StatusLine -Label "Threads Count" -Value $threadsCount
+    Write-StatusLine -Label "Alert Threshold" -Value $HandleThreshold
+    Write-Host ""
+
+    if ($currentHandles -gt $HandleThreshold) {
+        Write-Host "[!] ALERT: High handle count detected ($currentHandles handles)!" -ForegroundColor Red
+        $confirm = Read-Host "Do you want to force restart explorer.exe to release handles? (y/n)"
+        if ($confirm -eq 'y' -or $confirm -eq 'Y') {
+            Write-Host "Restarting explorer.exe..." -ForegroundColor Green
+            Stop-Process -Name explorer -Force
+            Start-Sleep -Seconds 1
+            Start-Process explorer.exe
+            Start-Sleep -Seconds 2
+            $newProc = Get-Process -Name explorer -ErrorAction SilentlyContinue
+            Write-Host "SUCCESS: Handles released! New handle count: $($newProc.HandleCount)" -ForegroundColor Green
+        }
+    } else {
+        Write-Host "[+] Explorer handles are within normal limits." -ForegroundColor Green
+    }
+
+    Write-Host "`n[+] Checking Approved Shell Extensions..." -ForegroundColor Cyan
+    $shellExts = Get-ItemProperty -Path "HKLM:\Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved" -ErrorAction SilentlyContinue
+    if ($shellExts) {
+        $props = $shellExts.PSObject.Properties | Where-Object { $_.Name -notmatch "PS|Path" } | Select-Object Name, Value -First 10
+        $props | Format-Table -AutoSize -Wrap | Out-Host
+    }
+}
+
+Show-ExplorerDiagnostics
+
+===== END FILE: Repair-ExplorerHandleLeaksAndShellExts.ps1 =====
+====================================================================================================
+
+====================================================================================================
+FILE 26 OF 26: Watch-TransientProcessesAndThreats.ps1
+RELATIVE PATH: full-scripts-name-description\Watch-TransientProcessesAndThreats.ps1
+SIZE (BYTES): 1292
+===== BEGIN FILE: Watch-TransientProcessesAndThreats.ps1 =====
+<#
+.SYNOPSIS
+    Watch-TransientProcessesAndThreats - Threat Hunting & Transient Process Watcher.
+    أداة مراقبة وتصيد التهديدات والعمليات قصيرة الأجل (Ghost/Transient Processes).
+
+.DESCRIPTION
+    Monitors short-lived background processes and transient network sockets:
+    - Captures rapid process creation/destruction events (WMI / Process Start Audit Event ID 4688).
+    - Correlates short-lived processes with their originating parent process and full command line.
+    - Attributes transient TCP connections to exact executable disk paths.
+    - Helps detect malware command-and-control beacons or hidden script executions.
+
+    تُعتبر هذه الأداة حاسمة لكشف الفيروسات والسكربتات المخفية التي تعمل لثوانٍ معدودة في الخلفية وتختفي بسرعة.
+
+.NOTES
+    Engine: System-Diagnostics Master Engine
+    Permissions: Requires Administrator privileges.
+#>
+
+#Requires -Version 5.1
+#Requires -RunAsAdministrator
+
+[CmdletBinding()]
+param()
+
+$scriptPath = Join-Path (Split-Path $PSScriptRoot -Parent) "System-Diagnostics.ps1"
+if (-not (Test-Path $scriptPath)) {
+    throw "Main System-Diagnostics.ps1 script not found at: $scriptPath"
+}
+
+& $scriptPath -Mode Ephemeral
+
+===== END FILE: Watch-TransientProcessesAndThreats.ps1 =====
+====================================================================================================
+

@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 1,
+  "scenarios": [
+    {
+      "scenarioId": "SlowComputer",
+      "displayName": "General Slowness",
+      "description": "System feels slow overall. Investigates CPU, memory, disk, services, events, and updates.",
+      "modules": [
+        "LSDR.DIAG.Snapshot",
+        "LSDR.DIAG.CpuKernel",
+        "LSDR.DIAG.MemoryPressure",
+        "LSDR.DIAG.DiskHealth",
+        "LSDR.DIAG.ProcessService",
+        "LSDR.DIAG.EventCrash",
+        "LSDR.DIAG.WindowsUpdate"
+      ],
+      "decisionOutcome": "CPU vs memory/paging vs disk vs background/service/update cause"
+    },
+    {
+      "scenarioId": "HighCpu",
+      "displayName": "High CPU Usage",
+      "description": "CPU remains high. Investigates process workload, kernel/driver time, and repeated service failures without listing unrelated stopped services.",
+      "modules": [
+        "LSDR.DIAG.CpuKernel",
+        "LSDR.DIAG.ProcessService",
+        "LSDR.DIAG.EventCrash",
+        "LSDR.DIAG.DriverPnp"
+      ],
+      "moduleParameters": {
+        "LSDR.DIAG.ProcessService": {
+          "includeStoppedServiceHealth": false,
+          "includeServiceCrashHistory": true
+        }
+      },
+      "decisionOutcome": "Process workload vs kernel/driver vs service crash loop"
+    },
+    {
+      "scenarioId": "HighMemory",
+      "displayName": "High Memory Usage",
+      "description": "Memory is full or grows over time. Investigates process growth, commit, paging, and disk amplification without listing unrelated stopped services.",
+      "modules": [
+        "LSDR.DIAG.MemoryPressure",
+        "LSDR.DIAG.DiskHealth",
+        "LSDR.DIAG.ProcessService",
+        "LSDR.DIAG.EventCrash"
+      ],
+      "moduleParameters": {
+        "LSDR.DIAG.ProcessService": {
+          "includeStoppedServiceHealth": false,
+          "includeServiceCrashHistory": false
+        }
+      },
+      "decisionOutcome": "Process growth vs system commit vs paging/disk amplification"
+    },
+    {
+      "scenarioId": "DiskSlowOrFull",
+      "displayName": "Disk Slow or Full",
+      "description": "Low disk space or slow disk performance.",
+      "modules": [
+        "LSDR.DIAG.DiskHealth",
+        "LSDR.DIAG.MemoryPressure",
+        "LSDR.DIAG.EventCrash",
+        "LSDR.DIAG.WindowsUpdate"
+      ],
+      "decisionOutcome": "Capacity vs I/O contention vs reliability/event issue"
+    },
+    {
+      "scenarioId": "NetworkOrDns",
+      "displayName": "Network or DNS Issues",
+      "description": "No or slow connectivity. Investigates interface, gateway, DNS, and firewall context.",
+      "modules": [
+        "LSDR.DIAG.NetworkDns",
+        "LSDR.DIAG.PortsConnections",
+        "LSDR.DIAG.SecurityPosture"
+      ],
+      "decisionOutcome": "Interface/local stack vs gateway vs DNS vs external path/firewall context"
+    },
+    {
+      "scenarioId": "AppCrashOrHang",
+      "displayName": "Application Crash or Hang",
+      "description": "Applications crash or stop responding.",
+      "modules": [
+        "LSDR.DIAG.EventCrash",
+        "LSDR.DIAG.CpuKernel",
+        "LSDR.DIAG.MemoryPressure",
+        "LSDR.DIAG.DiskHealth",
+        "LSDR.DIAG.ProcessService"
+      ],
+      "decisionOutcome": "Application fault vs resource exhaustion vs service/dependency issue"
+    },
+    {
+      "scenarioId": "UnexpectedRestartOrBsod",
+      "displayName": "Unexpected Restart or BSOD",
+      "description": "System restarted unexpectedly or showed a blue screen.",
+      "modules": [
+        "LSDR.DIAG.EventCrash",
+        "LSDR.DIAG.DriverPnp",
+        "LSDR.DIAG.DiskHealth",
+        "LSDR.DIAG.WindowsUpdate"
+      ],
+      "decisionOutcome": "Power/bugcheck vs driver/PnP vs storage/update context"
+    },
+    {
+      "scenarioId": "DriverOrDeviceProblem",
+      "displayName": "Driver or Device Problem",
+      "description": "Device missing or malfunctioning.",
+      "modules": [
+        "LSDR.DIAG.DriverPnp",
+        "LSDR.DIAG.EventCrash",
+        "LSDR.DIAG.WindowsUpdate"
+      ],
+      "decisionOutcome": "PnP/driver state vs recent update/event"
+    },
+    {
+      "scenarioId": "WindowsUpdateFailure",
+      "displayName": "Windows Update Failure",
+      "description": "Updates fail or remain pending.",
+      "modules": [
+        "LSDR.DIAG.WindowsUpdate",
+        "LSDR.DIAG.EventCrash",
+        "LSDR.DIAG.DiskHealth",
+        "LSDR.DIAG.ProcessService"
+      ],
+      "decisionOutcome": "Service/cache/capacity/reboot/component issue"
+    },
+    {
+      "scenarioId": "SecurityConcern",
+      "displayName": "Security Concern",
+      "description": "Suspicious local behavior or posture review.",
+      "modules": [
+        "LSDR.DIAG.SecurityPosture",
+        "LSDR.DIAG.PortsConnections",
+        "LSDR.DIAG.ProcessService",
+        "LSDR.DIAG.EventCrash",
+        "LSDR.DIAG.DriverPnp"
+      ],
+      "decisionOutcome": "Posture gap or suspicious indicator requiring specialist follow-up"
+    }
+  ]
+}

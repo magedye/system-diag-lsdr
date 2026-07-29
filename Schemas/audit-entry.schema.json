@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lsdr.local/schemas/audit-entry.schema.json",
+  "title": "LSDR Audit Entry",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "entryId",
+    "timestampUtc",
+    "sequence",
+    "previousHash",
+    "entryHash",
+    "userId",
+    "processId",
+    "mode",
+    "isElevated",
+    "action",
+    "target",
+    "riskLevel",
+    "result"
+  ],
+  "properties": {
+    "entryId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "timestampUtc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "previousHash": {
+      "type": "string"
+    },
+    "entryHash": {
+      "type": "string"
+    },
+    "userId": {
+      "type": "string"
+    },
+    "processId": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "mode": {
+      "enum": [
+        "ReadOnly",
+        "Operator",
+        "Developer"
+      ]
+    },
+    "isElevated": {
+      "type": "boolean"
+    },
+    "action": {
+      "type": "string"
+    },
+    "target": {
+      "type": "string"
+    },
+    "riskLevel": {
+      "enum": [
+        "None",
+        "Low",
+        "Medium"
+      ]
+    },
+    "previewShown": {
+      "type": "boolean"
+    },
+    "approvalState": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "result": {
+      "type": "string"
+    },
+    "runId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "executionId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "details": {
+      "type": "object"
+    }
+  }
+}
