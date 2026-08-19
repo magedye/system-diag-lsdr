@@ -7,6 +7,8 @@
     validates manifests, script structure, and contract compliance without
     actually executing any remediation (which would change system state).
 #>
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'BeforeAll variables are used inside Describe/It script blocks.')]
+param()
 
 BeforeAll {
     $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)

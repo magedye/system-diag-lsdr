@@ -340,7 +340,9 @@ function Get-LsdrModuleRegistry {
         }
     }
 
-    return $registry.ToArray()
+    # The leading comma prevents Windows PowerShell 5.1 from unrolling a
+    # single-element array to a scalar, which breaks `.Count` under StrictMode.
+    return ,$registry.ToArray()
 }
 
 function Get-LsdrModuleById {

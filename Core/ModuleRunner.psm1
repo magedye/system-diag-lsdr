@@ -22,6 +22,7 @@ function New-LsdrModuleInput {
     .PARAMETER Parameters
         Optional module-specific parameters.
     #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Factory function builds an in-memory input payload; no system state is changed.')]
     [CmdletBinding()]
     [OutputType([PSCustomObject])]
     param(

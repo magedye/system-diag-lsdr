@@ -6,6 +6,8 @@
     Validates module manifests, script structure, and contract compliance
     without executing the modules (which require Windows APIs).
 #>
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'BeforeAll variables are used inside Describe/It script blocks.')]
+param()
 
 BeforeAll {
     $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)

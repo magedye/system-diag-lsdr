@@ -441,7 +441,9 @@ function Get-LsdrRunHistory {
 
     $runsPath = Join-Path $DataRoot 'Runs'
     if (-not (Test-Path -LiteralPath $runsPath)) {
-        return @()
+        # The leading comma preserves the empty array under Windows PowerShell
+        # 5.1, which otherwise unrolls it to $null and breaks `.Count` callers.
+        return ,@()
     }
 
     $runs = [System.Collections.Generic.List[object]]::new()
@@ -463,7 +465,9 @@ function Get-LsdrRunHistory {
         }
     }
 
-    return $runs.ToArray()
+    # The leading comma prevents Windows PowerShell 5.1 from unrolling a
+    # single-element array to a scalar, which breaks `.Count` under StrictMode.
+    return ,$runs.ToArray()
 }
 
 function Remove-LsdrTempData {
@@ -473,7 +477,7 @@ function Remove-LsdrTempData {
     .PARAMETER RuntimeContext
         The runtime context object.
     #>
-    [CmdletBinding()]
+    [CmdletBinding(SupportsShouldProcess)]
     param(
         [Parameter(Mandatory)]
         [PSCustomObject]$RuntimeContext
@@ -481,8 +485,145 @@ function Remove-LsdrTempData {
 
     $tempPath = $RuntimeContext.TempPath
     if (Test-Path -LiteralPath $tempPath) {
-        Remove-Item -LiteralPath $tempPath -Recurse -Force -ErrorAction SilentlyContinue
+        if ($PSCmdlet.ShouldProcess($tempPath, 'Remove temporary run data')) {
+            Remove-Item -LiteralPath $tempPath -Recurse -Force -ErrorAction SilentlyContinue -Confirm:$false
+        }
     }
+}
+
+function Invoke-LsdrMaintenance {
+    <#
+    .SYNOPSIS
+        Applies retention policy to the LSDR data root.
+    .DESCRIPTION
+        Removes run directories and orphan temp directories that exceed the
+        configured retention, and removes whole monthly audit files that are
+        older than the audit retention. Respects -WhatIf.
+    .PARAMETER DataRoot
+        The LSDR data root path.
+    .PARAMETER Config
+        The effective configuration (retention section).
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    [OutputType([PSCustomObject])]
+    param(
+        [Parameter(Mandatory)]
+        [string]$DataRoot,
+
+        [PSCustomObject]$Config = $null
+    )
+
+    $result = [PSCustomObject]@{
+        prunedRuns       = 0
+        prunedAuditFiles = 0
+        prunedTempDirs   = 0
+        bytesReclaimed   = 0
+        errors           = @()
+    }
+
+    $dataRootFull = [System.IO.Path]::GetFullPath($DataRoot)
+    if (-not (Test-Path -LiteralPath $dataRootFull)) {
+        return $result
+    }
+
+    $now = [System.DateTime]::UtcNow
+    $retention = if ($null -ne $Config -and $null -ne $Config.PSObject.Properties['retention']) { $Config.retention } else { $null }
+    $runDays = 90
+    $auditDays = 180
+    $tempOrphanDays = 1
+    if ($null -ne $retention) {
+        if ($null -ne $retention.PSObject.Properties['runDays']) { $runDays = [int]$retention.runDays }
+        if ($null -ne $retention.PSObject.Properties['auditDays']) { $auditDays = [int]$retention.auditDays }
+    }
+
+    $requiredPrefix = $dataRootFull.TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
+
+    function Test-UnderDataRoot {
+        param([string]$Path)
+        $full = [System.IO.Path]::GetFullPath($Path).TrimEnd('\', '/')
+        return $full.StartsWith($requiredPrefix, [System.StringComparison]::OrdinalIgnoreCase)
+    }
+
+    # Prune old run directories
+    $runsPath = Join-Path $dataRootFull 'Runs'
+    if (Test-Path -LiteralPath $runsPath) {
+        $runDirs = Get-ChildItem -LiteralPath $runsPath -Directory -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { Test-UnderDataRoot -Path $_.FullName }
+        foreach ($dir in $runDirs) {
+            $manifestPath = Join-Path $dir.FullName 'run.json'
+            $mtime = if (Test-Path -LiteralPath $manifestPath) {
+                (Get-Item -LiteralPath $manifestPath).LastWriteTimeUtc
+            }
+            else {
+                $dir.LastWriteTimeUtc
+            }
+            if (($now - $mtime).TotalDays -gt $runDays) {
+                try {
+                    $size = (Get-ChildItem -LiteralPath $dir.FullName -Recurse -File -ErrorAction SilentlyContinue |
+                            Measure-Object -Property Length -Sum).Sum
+                    if ($PSCmdlet.ShouldProcess($dir.FullName, 'Remove out-of-retention run directory')) {
+                        Remove-Item -LiteralPath $dir.FullName -Recurse -Force -ErrorAction Stop -Confirm:$false
+                        $result.prunedRuns++
+                        $result.bytesReclaimed += $size
+                    }
+                }
+                catch {
+                    $result.errors += [PSCustomObject]@{ code = 'RunPruneFailed'; path = $dir.FullName; message = $_.Exception.Message }
+                }
+            }
+        }
+    }
+
+    # Prune old monthly audit files
+    $auditPath = Join-Path $dataRootFull 'Audit'
+    if (Test-Path -LiteralPath $auditPath) {
+        $auditFiles = Get-ChildItem -LiteralPath $auditPath -File -Filter 'audit-*.jsonl' -ErrorAction SilentlyContinue
+        foreach ($file in $auditFiles) {
+            if ($file.Name -match '^audit-(\d{4})-(\d{2})\.jsonl$') {
+                try {
+                    $fileMonth = [System.DateTime]::ParseExact(
+                        "$($matches[1])-$($matches[2])-01",
+                        'yyyy-MM-dd',
+                        [System.Globalization.CultureInfo]::InvariantCulture
+                    )
+                    if (($now - $fileMonth).TotalDays -gt $auditDays) {
+                        if ($PSCmdlet.ShouldProcess($file.FullName, 'Remove out-of-retention audit file')) {
+                            $size = $file.Length
+                            Remove-Item -LiteralPath $file.FullName -Force -ErrorAction Stop -Confirm:$false
+                            $result.prunedAuditFiles++
+                            $result.bytesReclaimed += $size
+                        }
+                    }
+                }
+                catch {
+                    $result.errors += [PSCustomObject]@{ code = 'AuditPruneFailed'; path = $file.FullName; message = $_.Exception.Message }
+                }
+            }
+        }
+    }
+
+    # Prune orphan temp directories older than the orphan threshold
+    $tempPath = Join-Path $dataRootFull 'Temp'
+    if (Test-Path -LiteralPath $tempPath) {
+        $tempDirs = Get-ChildItem -LiteralPath $tempPath -Directory -ErrorAction SilentlyContinue |
+            Where-Object { ($now - $_.LastWriteTimeUtc).TotalDays -gt $tempOrphanDays }
+        foreach ($dir in $tempDirs) {
+            try {
+                $size = (Get-ChildItem -LiteralPath $dir.FullName -Recurse -File -ErrorAction SilentlyContinue |
+                        Measure-Object -Property Length -Sum).Sum
+                if ($PSCmdlet.ShouldProcess($dir.FullName, 'Remove orphan temp directory')) {
+                    Remove-Item -LiteralPath $dir.FullName -Recurse -Force -ErrorAction Stop -Confirm:$false
+                    $result.prunedTempDirs++
+                    $result.bytesReclaimed += $size
+                }
+            }
+            catch {
+                $result.errors += [PSCustomObject]@{ code = 'TempPruneFailed'; path = $dir.FullName; message = $_.Exception.Message }
+            }
+        }
+    }
+
+    return $result
 }
 
 Export-ModuleMember -Function @(
@@ -499,4 +640,5 @@ Export-ModuleMember -Function @(
     'Save-LsdrRemediationResult'
     'Get-LsdrRunHistory'
     'Remove-LsdrTempData'
+    'Invoke-LsdrMaintenance'
 )

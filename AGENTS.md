@@ -105,13 +105,15 @@ Invoke-Pester -Path .\Tests\Unit\<Name>.Tests.ps1
 Invoke-Pester -Path .\Tests\Unit\<Name>.Tests.ps1 -FullNameFilter '*<describe or it text>*'
 
 # Static analysis (must be Error-free with no unapproved suppressions)
-Invoke-ScriptAnalyzer -Path . -Recurse -Settings .\PSScriptAnalyzerSettings.psd1
+# The wrapper analyzes product code only and excludes Legacy/Reference/dist.
+.\Tools\Invoke-LsdrStaticAnalysis.ps1
 
 # Run the toolkit once it exists
 .\lsdr.ps1 -Action Doctor
 .\lsdr.ps1 -Action Scan -Profile Quick -Mode ReadOnly
 .\lsdr.ps1 -Action Scenario -Scenario SlowComputer
-.\lsdr.ps1 -Action Remediate -RemediationId R02 -WhatIf   # preview only
+.\lsdr.ps1 -Action Remediate -RemediationId LSDR.REM.ClearDnsCache -WhatIf   # preview only
+.\lsdr.ps1 -Action Maintenance   # apply retention policy
 ```
 
 Test layers to keep green: Unit, Contract (every module manifest/IO/timeout/size), Integration, **Safety**

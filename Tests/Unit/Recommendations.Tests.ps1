@@ -10,13 +10,14 @@ BeforeAll {
     Import-Module (Join-Path $corePath 'DiagnosticsEngine.psm1') -Force
     $script:config = Get-Content -LiteralPath (Join-Path $script:repoRoot 'config.default.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 
-    function New-TestFinding {
-        param(
-            [string]$RuleId,
-            [string]$ModuleId,
-            [string]$TargetKey,
-            [string]$Recommendation = 'Review the finding.'
-        )
+        function New-TestFinding {
+            [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Test helper builds an in-memory object; no system state is changed.')]
+            param(
+                [string]$RuleId,
+                [string]$ModuleId,
+                [string]$TargetKey,
+                [string]$Recommendation = 'Review the finding.'
+            )
 
         return [PSCustomObject]@{
             findingId       = [guid]::NewGuid().ToString()

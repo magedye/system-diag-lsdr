@@ -11,12 +11,17 @@
     documentation - none of that ships with the product.
 .PARAMETER OutputDirectory
     Where to write the release ZIP and manifest (default: .\dist).
+.PARAMETER AllowDirtyTree
+    Skip the default check that requires a clean Git working tree. Not
+    recommended for release builds.
 .EXAMPLE
     .\Tools\Build-Release.ps1
 #>
 [CmdletBinding()]
 param(
-    [string]$OutputDirectory = (Join-Path $PSScriptRoot '..\dist')
+    [string]$OutputDirectory = (Join-Path $PSScriptRoot '..\dist'),
+
+    [switch]$AllowDirtyTree
 )
 
 Set-StrictMode -Version Latest
@@ -28,6 +33,16 @@ Import-Module (Join-Path $corePath 'Contracts.psm1') -Force
 
 $productVersion = Get-LsdrProductVersion
 $buildTimestampUtc = [System.DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+
+# Require a clean source tree for reproducible release builds.
+$gitStatus = git -C $repoRoot status --porcelain 2>$null
+if (-not $AllowDirtyTree -and -not [string]::IsNullOrWhiteSpace($gitStatus)) {
+    throw "The working tree is not clean. Commit or stash changes before building a release, or use -AllowDirtyTree. Dirty files:`n$gitStatus"
+}
+$commitSha = (git -C $repoRoot rev-parse HEAD 2>$null).Trim()
+if ([string]::IsNullOrWhiteSpace($commitSha)) {
+    throw 'Unable to determine the current Git commit SHA.'
+}
 
 $includePaths = @('Core', 'Modules', 'Profiles', 'Rules', 'Schemas', 'Scenarios', 'Templates', 'lsdr.ps1', 'config.default.json') |
     ForEach-Object { Join-Path $repoRoot $_ } |
@@ -52,6 +67,9 @@ foreach ($path in $includePaths) {
         }
         $destRoot = Join-Path $stagingDir $item.Name
         foreach ($file in $files) {
+            if ($file.Name -eq '.gitkeep') {
+                continue
+            }
             $relative = $file.FullName.Substring($item.FullName.Length).TrimStart('\', '/')
             $destPath = Join-Path $destRoot $relative
             $destDir = Split-Path $destPath -Parent
@@ -106,6 +124,8 @@ $zipInfo = Get-Item -LiteralPath $zipPath
 
 $manifest = [PSCustomObject]@{
     productVersion    = $productVersion
+    commitSha         = $commitSha
+    sourceTreeDirty   = [bool]$AllowDirtyTree
     buildTimestampUtc = $buildTimestampUtc
     zipFileName       = $zipName
     sha256            = $zipHash
