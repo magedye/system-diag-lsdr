@@ -4,9 +4,9 @@ This file provides guidance to Qoder (qoder.com) when working with code in this 
 
 ## What this repository is
 
-This is the **LSDR Toolkit** (Local System Diagnostic and Remediation Toolkit) project, currently in its
-**pre-implementation / specification stage**. The target deliverable is engineering MVP `0.1.0`: a
-production-quality, local-first, **Windows PowerShell 5.1** diagnostics-and-remediation product.
+This is the **LSDR Toolkit** (Local System Diagnostic and Remediation Toolkit) project. The current
+deliverable is engineering MVP `0.1.0`: a production-quality, local-first, **Windows PowerShell 5.1**
+diagnostics-and-remediation product.
 
 The original inputs (now collected under `Reference/`, separate from the product):
 
@@ -107,6 +107,9 @@ Invoke-Pester -Path .\Tests\Unit\<Name>.Tests.ps1 -FullNameFilter '*<describe or
 # Static analysis (must be Error-free with no unapproved suppressions)
 # The wrapper analyzes product code only and excludes Legacy/Reference/dist.
 .\Tools\Invoke-LsdrStaticAnalysis.ps1
+
+# Build a clean release package (requires a clean Git tree and records the commit SHA)
+.\Tools\Build-Release.ps1
 
 # Run the toolkit once it exists
 .\lsdr.ps1 -Action Doctor
