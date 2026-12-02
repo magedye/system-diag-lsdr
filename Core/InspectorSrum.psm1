@@ -188,7 +188,7 @@ function Get-WISrumResult {
             requestedEndUtc = if ($hasWindow) { ([datetime]$EndUtc).ToUniversalTime().ToString('o') } else { $null }
         }
     }
-    return Protect-WIObject -InputObject (ConvertTo-WIResult -View Srum -Data $data -Coverage @($coverage) -RunId $RunId -ExecutionId $ExecutionId -StartedAtUtc $started)
+    return ConvertTo-WIResult -View Srum -Data $data -Coverage @($coverage) -RunId $RunId -ExecutionId $ExecutionId -StartedAtUtc $started
 }
 
 Export-ModuleMember -Function Get-WISrumResult

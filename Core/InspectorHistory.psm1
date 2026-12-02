@@ -689,16 +689,21 @@ function Get-WIRepeatedExecution {
 
 function Get-WITerminalInvestigation {
     [CmdletBinding()]
-    param([Parameter(Mandatory=$true)][AllowEmptyCollection()][object[]]$Records)
+    param([Parameter(Mandatory=$true)][AllowEmptyCollection()][object[]]$Records, [AllowEmptyCollection()][object[]]$Relationships)
     $terminalNames=@('powershell.exe','pwsh.exe','cmd.exe','windowsterminal.exe','conhost.exe','openconsole.exe','wscript.exe','cscript.exe','bash.exe','wsl.exe')
-    $relations=@(Get-WIHistoricalTree -Records $Records)
+    if (-not $PSBoundParameters.ContainsKey('Relationships')) { $Relationships = @(Get-WIHistoricalTree -Records $Records) }
+    $byChild = @{}
+    foreach ($edge in $Relationships) {
+        $childId = [string]$edge.ChildId
+        if ($byChild.ContainsKey($childId)) { $byChild[$childId] = $null }
+        else { $byChild[$childId] = $edge }
+    }
     foreach ($record in $Records) {
         if ((Get-WIProperty $record Kind '') -notin @('ProcessStart','Process','ProcessStartEvent')) {continue}
         $name=[string](Get-WIProperty $record Name '')
         if ($name.ToLowerInvariant() -notin $terminalNames) {continue}
         $identity=Get-WIRecordIdentity $record
-        $matches=@($relations | Where-Object {$_.ChildId -eq $identity})
-        $relation=if($matches.Count -eq 1){$matches[0]}else{$null}
+        $relation = $byChild[[string]$identity]
         $confidence=if($null -ne $relation){$relation.Confidence}else{'Unknown'}
         $reason=if($null -ne $relation){$relation.Reason}else{'No unique parent relation was available.'}
         $launchReason=$reason

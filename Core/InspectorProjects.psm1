@@ -102,8 +102,8 @@ function Find-WILocalProjectRoot {
     # On a non-Windows fixture host, do not turn C:\... into a local path.
     if (-not (Test-WIWindows) -and $candidate -match '^[A-Za-z]:') { return $null }
     try {
+        $null = Assert-WILocalReadPath -Path $candidate
         $item = Get-Item -LiteralPath $candidate -Force -ErrorAction Stop
-        $null = Assert-WILocalReadPath -Path $item.FullName
         $directory = if ($item.PSIsContainer) { $item.FullName } else { $item.DirectoryName }
     } catch { return $null }
     $markers = @('.git','.hg','.svn','package.json','pyproject.toml','setup.py','requirements.txt','Cargo.toml','go.mod','pom.xml','build.gradle','CMakeLists.txt')
@@ -117,8 +117,8 @@ function Find-WILocalProjectRoot {
                 foreach ($marker in $markers) {
                     $markerPath = Join-Path $directory $marker
                     try {
+                        $null = Assert-WILocalReadPath -Path $markerPath -AllowMissing
                         if (Test-Path -LiteralPath $markerPath -ErrorAction Stop) {
-                            $null = Assert-WILocalReadPath -Path $markerPath
                             $Cache[$candidate] = $directory
                             return $directory
                         }

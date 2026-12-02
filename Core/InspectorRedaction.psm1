@@ -7,6 +7,9 @@ function Protect-WIText {
     [CmdletBinding()]
     param([AllowNull()][AllowEmptyString()][string]$Text)
     if ($null -eq $Text) { return $null }
+    # Existing patterns require punctuation/whitespace or a longer opaque token.
+    # Short scalar labels and empty optional fields need no pattern replacements.
+    if ($Text.Length -le 16 -and $Text -cmatch '^[A-Za-z0-9]*$') { return $Text }
     $value = $Text
     # Remove terminal escape sequences and control bytes from externally supplied names.
     $value = [regex]::Replace($value, '\x1B(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|$))', '')

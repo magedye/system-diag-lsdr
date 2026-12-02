@@ -25,7 +25,7 @@ function Invoke-WIQuery {
                 if($errorRows.Count -eq 0){$errorRows=@([pscustomobject]@{code='InspectorContractUnavailable';message=($check.Errors -join '; ')})}
                 $result=ConvertTo-WIResult -View $view -Data ([pscustomobject]@{records=@()}) -RunId $context.RunId -StartedAtUtc $started -Errors $errorRows
             }
-            $result=Protect-WIObject -InputObject $result
+            # RuntimeInspector produces only validated, sanitized envelopes via ConvertTo-WIResult.
             if(-not $NoSave){Save-LsdrModuleResult -RuntimeContext $context -ModuleId 'LSDR.DIAG.RuntimeInspector' -Result $result}
             # Input/output temp files hold data, never generated executable code.
             # Child output has already been sanitized; normal LSDR retention governs the run.

@@ -206,7 +206,7 @@ function Get-WIInspectorResult {
         $projects=@($allProjects | Where-Object {(Get-WIProperty $_ RecordId '') -in $visibleIds})
         $groups=@(Get-WIApplicationGroups -Records $visibleRecords -Attributions $projects)
         if($View -eq 'History') {$repetitions=@(Get-WIRepeatedExecution -Records $records -StartUtc $range.StartUtc -EndUtc $range.EndUtc);$serviceRestarts=@(Get-WIServiceRestartAnalysis -Records $records)}
-        $terminals=@(Get-WITerminalInvestigation -Records $visibleRecords)
+        $terminals=@(Get-WITerminalInvestigation -Records $visibleRecords -Relationships $relations)
     }
     if($View -eq 'Port'){
         foreach($endpoint in @($records | Where-Object {(Get-WIProperty $_ Kind '') -in @('TCP','UDP')})){
