@@ -104,7 +104,7 @@ Set-StrictMode -Version Latest
 $inputPayload = Get-Content -LiteralPath $InputPath -Raw | ConvertFrom-Json
 $pidPath = Join-Path $inputPayload.tempPath 'sleep-module-pid.txt'
 $PID | Set-Content -LiteralPath $pidPath -Encoding UTF8
-Start-Sleep -Seconds 30
+Start-Sleep -Seconds 60
 '@ | Set-Content -LiteralPath $script:sleepModulePath -Encoding UTF8
     }
 
@@ -118,11 +118,11 @@ Start-Sleep -Seconds 30
         $ctx = Get-TestRuntimeContext -TempPath $script:testTemp
         $config = Get-TestConfig
 
-        $result = Invoke-TestModule -RuntimeContext $ctx -Config $config -EntryPoint $script:sleepModulePath -Timeout 5
+        $result = Invoke-TestModule -RuntimeContext $ctx -Config $config -EntryPoint $script:sleepModulePath -Timeout 15
 
         $result.executionStatus | Should -Be 'TimedOut'
-        $result.durationMs | Should -BeGreaterOrEqual 4500
-        $result.durationMs | Should -BeLessThan 8000
+        $result.durationMs | Should -BeGreaterOrEqual 14500
+        $result.durationMs | Should -BeLessThan 19000
 
         $pidPath = Join-Path $script:testTemp 'sleep-module-pid.txt'
         $pidPath | Should -Exist

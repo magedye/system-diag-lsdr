@@ -189,7 +189,7 @@ function Get-WIStartupInventory {
 }
 
 function Get-WITaskInventory {
-    param([switch]$IncludeTaskHistory, [string[]]$Sources=@(), [ValidateRange(100,100000)][int]$MaxRecords=15000, [ValidateRange(5,300)][int]$MaxSeconds=60)
+    param([switch]$IncludeTaskHistory, [string]$TaskDetailQuery, [string]$TaskRecordId, [int]$MaxSeconds = 30)
     Invoke-WIDiscoveryCollector -Source 'ScheduledTasks' -Collector {
         param($items, $issues)
         if (-not (Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue)) { throw 'ScheduledTasks module is unavailable in this session.' }
@@ -197,7 +197,14 @@ function Get-WITaskInventory {
         $tasks = @(Get-ScheduledTask -ErrorAction SilentlyContinue -ErrorVariable taskReadErrors)
         foreach ($readError in $taskReadErrors) { $issues.Add('Task enumeration: ' + [string]$readError) }
         if ($tasks.Count -eq 0 -and $taskReadErrors.Count -gt 0) { throw 'Task enumeration failed; no accessible task records.' }
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        $detailAttempts = 0
+        $detailLimitReached = $false
         foreach ($task in $tasks) {
+            if ($clock.Elapsed.TotalSeconds -ge $MaxSeconds) {
+                $issues.Add('Task inventory reached its collection time budget.')
+                break
+            }
             try {
                 $actions = @($task.Actions | ForEach-Object {
                     [pscustomobject]@{
@@ -215,9 +222,26 @@ function Get-WITaskInventory {
                         UserId=(Get-WIProperty $_ 'UserId')
                     }
                 })
-                $info=$null
-                try { $info=Get-ScheduledTaskInfo -TaskName $task.TaskName -TaskPath $task.TaskPath -ErrorAction Stop }
-                catch { $issues.Add("Task details $($task.TaskPath)$($task.TaskName): $($_.Exception.Message)") }
+                $info = $null
+                $detailState = 'NotRequested'
+                $taskIdentifier = [string]$task.TaskPath + [string]$task.TaskName
+                $needsDetails = ($TaskRecordId -and $taskIdentifier -eq $TaskRecordId) -or
+                    ($TaskDetailQuery -and $taskIdentifier.IndexOf($TaskDetailQuery, [StringComparison]::OrdinalIgnoreCase) -ge 0)
+                if ($needsDetails -and $detailAttempts -lt 10) {
+                    $detailAttempts++
+                    try {
+                        $info = Get-ScheduledTaskInfo -InputObject $task -ErrorAction Stop
+                        $detailState = 'Available'
+                    }
+                    catch {
+                        $detailState = 'Unavailable'
+                        $issues.Add('Execution details for an explicitly selected task could not be read.')
+                    }
+                }
+                elseif ($needsDetails) {
+                    $detailState = 'LimitReached'
+                    $detailLimitReached = $true
+                }
                 $firstAction=$null
                 if ($actions.Count -gt 0) { $firstAction=$actions[0] }
                 $commands = @($actions | ForEach-Object { ('"{0}" {1}' -f $_.Execute,$_.Arguments).Trim() })
@@ -226,7 +250,7 @@ function Get-WITaskInventory {
                 $values=@{
                     TaskName=[string]$task.TaskName; TaskPath=[string]$task.TaskPath; State=[string]$task.State
                     Actions=$actions; Triggers=$triggers; CommandLine=($commands -join ' ; '); Path=(Get-WIProperty $firstAction 'Execute')
-                    LastTaskResult=(Get-WIProperty $info 'LastTaskResult'); LastRunTime=(ConvertTo-WIDiscoveryDate (Get-WIProperty $info 'LastRunTime'))
+                    ExecutionDetails=$detailState; LastTaskResult=(Get-WIProperty $info 'LastTaskResult'); LastRunTime=(ConvertTo-WIDiscoveryDate (Get-WIProperty $info 'LastRunTime'))
                     NextRunTime=(ConvertTo-WIDiscoveryDate (Get-WIProperty $info 'NextRunTime')); NumberOfMissedRuns=(Get-WIProperty $info 'NumberOfMissedRuns')
                     UserId=(Get-WIProperty $principal 'UserId'); LogonType=[string](Get-WIProperty $principal 'LogonType')
                     RunLevel=[string](Get-WIProperty $principal 'RunLevel'); Enabled=(Get-WIProperty $settings 'Enabled')
@@ -235,6 +259,7 @@ function Get-WITaskInventory {
                 $items.Add((ConvertTo-WIDiscoveryRecord -Kind 'Task' -Id ([string]$task.TaskPath+[string]$task.TaskName) -Name $task.TaskName -Source 'TaskScheduler' -Values $values))
             } catch { $issues.Add("Cannot fully read task $($task.TaskPath)$($task.TaskName): $($_.Exception.Message)") }
         }
+        if ($detailLimitReached) { $issues.Add('Execution-detail queries reached the ten-task limit.') }
         if ($IncludeTaskHistory) {
             try {
                 $log=Get-WinEvent -ListLog 'Microsoft-Windows-TaskScheduler/Operational' -ErrorAction Stop
@@ -367,7 +392,7 @@ function Get-WIApplicationInventory {
 
 function Get-WISnapshot {
     [CmdletBinding()]
-    param([switch]$IncludeTaskHistory, [string[]]$Sources=@(), [ValidateRange(100,100000)][int]$MaxRecords=15000, [ValidateRange(5,300)][int]$MaxSeconds=60)
+    param([switch]$IncludeTaskHistory, [string[]]$Sources=@(), [string]$TaskDetailQuery, [string]$TaskRecordId, [ValidateRange(100,100000)][int]$MaxRecords=15000, [ValidateRange(5,300)][int]$MaxSeconds=60)
     if (-not (Test-WIWindows)) { throw 'Live discovery requires Windows. Use the test suite or a previously saved report on other platforms.' }
     $scanClock=[Diagnostics.Stopwatch]::StartNew()
     $records=New-Object 'System.Collections.Generic.List[object]'
@@ -375,7 +400,7 @@ function Get-WISnapshot {
     $collectors=@(
         @{Name='Processes';Function={Get-WIProcessInventory}},
         @{Name='Startup';Function={Get-WIStartupInventory}},
-        @{Name='ScheduledTasks';Function={Get-WITaskInventory -IncludeTaskHistory:$IncludeTaskHistory}},
+        @{Name='ScheduledTasks';Function={Get-WITaskInventory -IncludeTaskHistory:$IncludeTaskHistory -TaskDetailQuery $TaskDetailQuery -TaskRecordId $TaskRecordId -MaxSeconds ([Math]::Max(1, [Math]::Min(30, $MaxSeconds - [int]$scanClock.Elapsed.TotalSeconds)))}},
         @{Name='Services';Function={Get-WIServiceInventory}},
         @{Name='TCP';Function={Get-WITcpInventory}},
         @{Name='UDP';Function={Get-WIUdpInventory}},

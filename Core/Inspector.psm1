@@ -51,6 +51,8 @@ function Get-WICommandInspection {
         EncodedPayloadDetected = $decoded.Found
         DecodeSucceeded = $decoded.Success
         DecodedCharacterCount = if ($decoded.Success) { $decoded.Text.Length } else { $null }
+        LastTaskResult = Get-WIProperty $Record LastTaskResult $null
+        TaskDetails = Get-WIProperty $Record ExecutionDetails $null
         Executed = $false
         Warning = 'Command and script text is omitted from standard output.'
     }
@@ -113,7 +115,8 @@ function Get-WIInspectorResult {
     }
     elseif($View -in @('Scan','Dashboard','Search','Projects','Port') -or ($View -eq 'Inspect' -and $RecordId)) {
         $sourceList=@();if($View -eq 'Port'){$sourceList=@('Processes','Services','TCP','UDP')}
-        $snapshot=Get-WISnapshot -Sources $sourceList -MaxRecords $(if($Profile -in @('Full','Deep')){50000}else{15000}) -MaxSeconds $queryInfo.maxSeconds
+        if ($View -eq 'Projects') { $sourceList = @('Processes') }
+        $snapshot=Get-WISnapshot -Sources $sourceList -TaskDetailQuery $Query -TaskRecordId $RecordId -MaxRecords $(if($Profile -in @('Full','Deep')){50000}else{15000}) -MaxSeconds $queryInfo.maxSeconds
         $records=@($snapshot.Records)
         foreach($row in @($snapshot.Coverage)){$coverage.Add($row)}
         foreach($record in $records) {

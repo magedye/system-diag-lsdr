@@ -129,10 +129,10 @@ try {
             if (-not $key -or $baseIndex.ContainsKey($key)) { throw 'The base build inventory is malformed.' }
             $baseIndex[$key] = $entry
         }
-        if (-not $ExpectedThumbprint) {
-            $ExpectedThumbprint = [string]$manifest.signerThumbprint
-            if ($ExpectedThumbprint -notmatch '^[A-Fa-f0-9]{40}$') { throw 'The signed manifest requires a valid signer thumbprint.' }
-        }
+        $declaredSigner = [string]$manifest.signerThumbprint
+        if ($declaredSigner -notmatch '^[A-Fa-f0-9]{40}$') { throw 'The signed manifest requires a valid signer thumbprint.' }
+        if ($ExpectedThumbprint -and $ExpectedThumbprint -ne $declaredSigner) { throw 'The signed manifest declares an unexpected signer.' }
+        if (-not $ExpectedThumbprint) { $ExpectedThumbprint = $declaredSigner }
     }
     if ($RequireTimestamp) { $RequireSignatures = $true }
     $isWindowsHost = -not $PSVersionTable.ContainsKey('Platform') -or $PSVersionTable.Platform -eq 'Win32NT'
