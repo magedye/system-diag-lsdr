@@ -8,6 +8,9 @@
     and exit code, and validates the output contract before accepting it.
 #>
 Set-StrictMode -Version Latest
+foreach ($dependency in @('Security', 'Contracts', 'ModuleRegistry')) {
+    Import-Module (Join-Path $PSScriptRoot ($dependency + '.psm1')) -ErrorAction Stop
+}
 
 function New-LsdrModuleInput {
     <#
@@ -59,7 +62,7 @@ function New-LsdrModuleInput {
         thresholds         = $thresholdSubset
         outputPath         = (Join-Path $RuntimeContext.TempPath "$executionId-output.json")
         tempPath           = $RuntimeContext.TempPath
-        privacyMode        = if ($Config.privacy.PSObject.Properties.Name -contains 'defaultExportMode') { $Config.privacy.defaultExportMode } else { 'ShareSafe' }
+        privacyMode        = if ($null -ne $Config.PSObject.Properties['privacy'] -and $null -ne $Config.privacy -and $null -ne $Config.privacy.PSObject.Properties['defaultExportMode']) { $Config.privacy.defaultExportMode } else { 'ShareSafe' }
         cancellationTokenPath = (Join-Path $RuntimeContext.TempPath "$executionId-cancel")
         hostSummary        = [PSCustomObject]@{
             osFamily     = $RuntimeContext.Platform.OSFamily
@@ -75,217 +78,137 @@ function New-LsdrModuleInput {
 function Invoke-LsdrModule {
     <#
     .SYNOPSIS
-        Executes a module in an isolated child PowerShell process.
-    .PARAMETER RuntimeContext
-        The runtime context.
-    .PARAMETER ModuleRegistration
-        The module registration object from the registry.
-    .PARAMETER Config
-        The effective configuration.
-    .PARAMETER Parameters
-        Optional module-specific parameters.
-    .OUTPUTS
-        Execution result object (validated against contract).
+        Runs one trusted diagnostic through the static, signable module host.
+    .DESCRIPTION
+        No PowerShell source is generated. Each run uses a new local input and
+        output file, an absolute host executable, and bounded output. A failed
+        or timed-out host cannot be turned into success by a result file.
+        Remediations are intentionally excluded from this boundary.
     #>
     [CmdletBinding()]
     [OutputType([PSCustomObject])]
     param(
-        [Parameter(Mandatory)]
-        [PSCustomObject]$RuntimeContext,
-
-        [Parameter(Mandatory)]
-        [PSCustomObject]$ModuleRegistration,
-
-        [Parameter(Mandatory)]
-        [PSCustomObject]$Config,
-
+        [Parameter(Mandatory)][PSCustomObject]$RuntimeContext,
+        [Parameter(Mandatory)][PSCustomObject]$ModuleRegistration,
+        [Parameter(Mandatory)][PSCustomObject]$Config,
         [hashtable]$Parameters = @{}
     )
-
-    $startedAtUtc = [System.DateTime]::UtcNow
-    $startedAtStr = $startedAtUtc.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
-
-    # Create input payload
-    $inputPayload = New-LsdrModuleInput -RuntimeContext $RuntimeContext -ModuleRegistration $ModuleRegistration -Config $Config -Parameters $Parameters
+    $started = [DateTime]::UtcNow
+    $startedText = $started.ToString('o')
+    # Re-resolve trusted metadata instead of accepting a caller-supplied path.
+    $registration = Get-LsdrModuleById -ModuleId ([string]$ModuleRegistration.ModuleId)
+    if ($registration.Kind -ne 'Diagnostic' -or -not $registration.IsTrusted) { throw 'Only trusted diagnostics can run through ModuleRunner.' }
+    if (-not (Test-LsdrPathSafe -Path $registration.EntryPoint -MustExist) -or -not (Test-LsdrPathSafe -Path $RuntimeContext.TempPath -MustExist)) { throw 'Module or temporary path is not a safe local path.' }
+    $diagnosticRoot = [IO.Path]::GetFullPath((Get-LsdrModuleBasePath -Kind Diagnostic)).TrimEnd([char[]]@('/','\')) + [IO.Path]::DirectorySeparatorChar
+    if (-not ([IO.Path]::GetFullPath($registration.EntryPoint).StartsWith($diagnosticRoot,[StringComparison]::OrdinalIgnoreCase))) { throw 'Diagnostic entry point escapes the diagnostic root.' }
+    $inputPayload = New-LsdrModuleInput -RuntimeContext $RuntimeContext -ModuleRegistration $registration -Config $Config -Parameters $Parameters
     $executionId = $inputPayload.executionId
-
-    # Write input file
     $inputPath = Join-Path $RuntimeContext.TempPath "$executionId-input.json"
-    $inputJson = $inputPayload | ConvertTo-Json -Depth 20
-    [System.IO.File]::WriteAllText($inputPath, $inputJson, [System.Text.Encoding]::UTF8)
-
     $outputPath = $inputPayload.outputPath
-    $timeoutSeconds = $ModuleRegistration.Timeout
-    $entryPoint = $ModuleRegistration.EntryPoint
-
-    # Build the child process command
-    # The module script receives -InputPath and -OutputPath parameters
-    $childScript = @"
-param([string]`$InputPath, [string]`$OutputPath)
-Set-StrictMode -Version Latest
-try {
-    & '$entryPoint' -InputPath `$InputPath -OutputPath `$OutputPath
-} catch {
-    `$errorResult = @{
-        contractVersion = '1.0'
-        executionId = '$executionId'
-        runId = '$($RuntimeContext.RunId)'
-        moduleId = '$($ModuleRegistration.ModuleId)'
-        moduleVersion = '$($ModuleRegistration.Version)'
-        startedAtUtc = '$startedAtStr'
-        completedAtUtc = [System.DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
-        durationMs = 0
-        executionStatus = 'Failed'
-        dataQuality = 'Unavailable'
-        metrics = @()
-        findings = @()
-        warnings = @()
-        errors = @(@{ code = 'ModuleException'; message = `$_.Exception.Message })
-    }
-    `$errorResult | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath `$OutputPath -Encoding UTF8
-    exit 1
-}
-"@
-
-    $childScriptPath = Join-Path $RuntimeContext.TempPath "$executionId-runner.ps1"
-    [System.IO.File]::WriteAllText($childScriptPath, $childScript, [System.Text.Encoding]::UTF8)
-
-    # Launch isolated process
-    $psi = [System.Diagnostics.ProcessStartInfo]::new()
-    $psi.FileName = 'powershell.exe'
-    $psi.Arguments = "-NoProfile -NonInteractive -File `"$childScriptPath`" -InputPath `"$inputPath`" -OutputPath `"$outputPath`""
+    $hostPath = Join-Path $PSScriptRoot 'ModuleHost.ps1'
+    if (-not (Test-LsdrPathSafe -Path $hostPath -MustExist)) { throw 'Static module host is missing or unsafe.' }
+    $inputText = $inputPayload | ConvertTo-Json -Depth 24 -Compress
+    if ([Text.Encoding]::UTF8.GetByteCount($inputText) -gt 1048576) { throw 'Module input exceeds the 1 MiB limit.' }
+    if ((Test-Path -LiteralPath $inputPath) -or (Test-Path -LiteralPath $outputPath)) { throw 'Module input/output identity already exists.' }
+    [IO.File]::WriteAllText($inputPath,$inputText,(New-Object Text.UTF8Encoding($false)))
+    $isWindowsHost = -not $PSVersionTable.ContainsKey('Platform') -or $PSVersionTable.Platform -eq 'Win32NT'
+    $engineName = if ($isWindowsHost) { if ($PSVersionTable.PSVersion.Major -ge 6) { 'pwsh.exe' } else { 'powershell.exe' } } else { 'pwsh' }
+    # Reusing the current installation enables portable logic tests and PS7
+    # qualification without looking up an executable from PATH.
+    $enginePath = Join-Path $PSHOME $engineName
+    $timeout = [int]$registration.Timeout
+    $psi = New-Object Diagnostics.ProcessStartInfo
+    $psi.FileName = $enginePath
+    $psi.Arguments = '-NoLogo -NoProfile -NonInteractive -File "' + $hostPath + '" -InputPath "' + $inputPath + '" -OutputPath "' + $outputPath + '"'
     $psi.UseShellExecute = $false
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
     $psi.CreateNoWindow = $true
-    $psi.WorkingDirectory = $RuntimeContext.TempPath
-
-    $process = [System.Diagnostics.Process]::new()
-    $process.StartInfo = $psi
-
-    $stdoutBuilder = [System.Text.StringBuilder]::new()
-    $stderrBuilder = [System.Text.StringBuilder]::new()
-
-    $stdoutEvent = Register-ObjectEvent -InputObject $process -EventName OutputDataReceived -Action {
-        if ($null -ne $Event.SourceEventArgs.Data) {
-            $Event.MessageData.AppendLine($Event.SourceEventArgs.Data) | Out-Null
-        }
-    } -MessageData $stdoutBuilder
-
-    $stderrEvent = Register-ObjectEvent -InputObject $process -EventName ErrorDataReceived -Action {
-        if ($null -ne $Event.SourceEventArgs.Data) {
-            $Event.MessageData.AppendLine($Event.SourceEventArgs.Data) | Out-Null
-        }
-    } -MessageData $stderrBuilder
-
-    $executionStatus = 'Failed'
-    $exitCode = -1
-
+    $psi.WorkingDirectory = [IO.Path]::GetFullPath($RuntimeContext.TempPath)
+    $child = New-Object Diagnostics.Process
+    $child.StartInfo = $psi
+    $hostStatus = 'Failed'; $exitCode = -1; $failureCode = 'ModuleHostFailed'
+    $watch = [Diagnostics.Stopwatch]::StartNew()
     try {
-        $null = $process.Start()
-        $process.BeginOutputReadLine()
-        $process.BeginErrorReadLine()
-
-        $timedOut = -not $process.WaitForExit($timeoutSeconds * 1000)
-
-        if ($timedOut) {
-            try { $process.Kill() } catch { Write-Verbose "Module process already exited before Kill(): $($_.Exception.Message)" }
-            $executionStatus = 'TimedOut'
-        }
-        else {
-            $exitCode = $process.ExitCode
-            if ($exitCode -eq 0) {
-                $executionStatus = 'Completed'
+        $null = $child.Start()
+        # Drain both streams with fixed buffers. Raw child text is deliberately
+        # discarded; exception text can contain secrets and is not a result.
+        $outBuffer = New-Object char[] 4096
+        $errBuffer = New-Object char[] 4096
+        $outRead = $child.StandardOutput.ReadAsync($outBuffer,0,$outBuffer.Length)
+        $errRead = $child.StandardError.ReadAsync($errBuffer,0,$errBuffer.Length)
+        $outDone = $false; $errDone = $false; $streamChars = 0L
+        while ($true) {
+            if (-not $outDone -and $outRead.IsCompleted) {
+                $n = $outRead.GetAwaiter().GetResult(); $streamChars += $n
+                if ($n -eq 0) { $outDone = $true } else { $outRead = $child.StandardOutput.ReadAsync($outBuffer,0,$outBuffer.Length) }
             }
-            else {
-                $executionStatus = 'Failed'
+            if (-not $errDone -and $errRead.IsCompleted) {
+                $n = $errRead.GetAwaiter().GetResult(); $streamChars += $n
+                if ($n -eq 0) { $errDone = $true } else { $errRead = $child.StandardError.ReadAsync($errBuffer,0,$errBuffer.Length) }
             }
+            if ($streamChars -gt 262144) {
+                $failureCode = 'ModuleConsoleOutputLimit'
+                if (-not $child.HasExited) { $child.Kill(); $null = $child.WaitForExit(2000) }
+                break
+            }
+            if ($watch.Elapsed.TotalSeconds -ge $timeout) {
+                $hostStatus = 'TimedOut'; $failureCode = 'ModuleTimedOut'
+                if (-not $child.HasExited) { $child.Kill(); $null = $child.WaitForExit(2000) }
+                break
+            }
+            if ($child.HasExited -and $outDone -and $errDone) {
+                $exitCode = $child.ExitCode
+                if ($exitCode -eq 0) { $hostStatus = 'Completed' } else { $failureCode = 'ModuleNonzeroExit' }
+                break
+            }
+            $null = $child.WaitForExit(25)
+            if ($child.HasExited) { Start-Sleep -Milliseconds 5 }
         }
-    }
-    catch {
-        $executionStatus = 'Failed'
-    }
+    } catch { $failureCode = 'ModuleHostException' }
     finally {
-        Unregister-Event -SourceIdentifier $stdoutEvent.Name -ErrorAction SilentlyContinue
-        Unregister-Event -SourceIdentifier $stderrEvent.Name -ErrorAction SilentlyContinue
-        $process.Dispose()
+        $watch.Stop()
+        try { if (-not $child.HasExited) { $child.Kill(); $null = $child.WaitForExit(2000) } } catch { $null = $_ }
+        $child.Dispose()
+        # The input can contain private search targets. It is never retained as
+        # evidence; every accepted output has its own explicit retention path.
+        if (Test-Path -LiteralPath $inputPath) { Remove-Item -LiteralPath $inputPath -Force -ErrorAction Stop }
     }
-
-    $completedAtUtc = [System.DateTime]::UtcNow
-    $completedAtStr = $completedAtUtc.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
-    $durationMs = [int]($completedAtUtc - $startedAtUtc).TotalMilliseconds
-
-    # Read and validate output against the execution-result contract before accepting it
     $result = $null
-    $contractErrors = $null
-    if ((Test-Path -LiteralPath $outputPath) -and $executionStatus -ne 'TimedOut') {
+    if ($hostStatus -eq 'Completed') {
         try {
-            $outputContent = Get-Content -LiteralPath $outputPath -Raw -Encoding UTF8
-            if (-not [string]::IsNullOrWhiteSpace($outputContent)) {
-                # Size check
-                $maxBytes = 5242880
-                if ($outputContent.Length -le $maxBytes) {
-                    $parsedResult = $outputContent | ConvertFrom-Json
-                    $contractCheck = Test-LsdrExecutionResult -Result $parsedResult
-                    if ($contractCheck.IsValid) {
-                        $result = $parsedResult
-                    }
-                    else {
-                        $executionStatus = 'Failed'
-                        $contractErrors = $contractCheck.Errors -join '; '
-                    }
-                }
-                else {
-                    $executionStatus = 'Failed'
-                }
-            }
-        }
-        catch {
-            $executionStatus = 'Failed'
+            if (-not (Test-LsdrPathSafe -Path $outputPath -MustExist)) { throw 'Unsafe output.' }
+            $maxBytes = if ($registration.ModuleId -eq 'LSDR.DIAG.RuntimeInspector') { 16777216 } else { 5242880 }
+            $outputFile = Get-Item -LiteralPath $outputPath -Force -ErrorAction Stop
+            if ($outputFile.PSIsContainer -or $outputFile.Length -gt $maxBytes) { $failureCode = 'ModuleOutputSizeLimit'; throw 'Output exceeds byte limit.' }
+            $jsonArguments=@{ErrorAction='Stop'}
+            if ((Get-Command ConvertFrom-Json).Parameters.ContainsKey('DateKind')) { $jsonArguments['DateKind']='String' }
+            $parsed = [IO.File]::ReadAllText($outputPath,[Text.Encoding]::UTF8) | ConvertFrom-Json @jsonArguments
+            $validation = Test-LsdrExecutionResult -Result $parsed
+            if (-not $validation.IsValid) { $failureCode = 'ContractViolation'; throw 'Invalid result.' }
+            if ($parsed.executionId -ne $executionId -or $parsed.runId -ne $RuntimeContext.RunId -or $parsed.moduleId -ne $registration.ModuleId -or $parsed.moduleVersion -ne $registration.Version) { $failureCode = 'ModuleResultIdentityMismatch'; throw 'Result identity mismatch.' }
+            $result = $parsed
+        } catch {
+            $hostStatus = 'Failed'
+            if ($failureCode -eq 'ModuleHostFailed') { $failureCode = 'NoValidOutput' }
         }
     }
-
-    # If no valid, contract-compliant output, construct a failure result (failure containment)
+    # Temporary module output is not an export and is removed in every outcome.
+    if (Test-Path -LiteralPath $outputPath) {
+        if (Test-LsdrPathSafe -Path $outputPath -MustExist) { Remove-Item -LiteralPath $outputPath -Force -ErrorAction Stop }
+    }
     if ($null -eq $result) {
-        $failureCode = if ($contractErrors) { 'ContractViolation' } else { 'NoValidOutput' }
-        $failureMessage = if ($contractErrors) {
-            "Module output failed contract validation: $contractErrors"
-        }
-        else {
-            "Module produced no valid output. Exit code: $exitCode. Status: $executionStatus"
-        }
-
-        $result = [PSCustomObject]@{
-            contractVersion    = '1.0'
-            executionId        = $executionId
-            runId              = $RuntimeContext.RunId
-            moduleId           = $ModuleRegistration.ModuleId
-            moduleVersion      = $ModuleRegistration.Version
-            startedAtUtc       = $startedAtStr
-            completedAtUtc     = $completedAtStr
-            durationMs         = $durationMs
-            executionStatus    = $executionStatus
-            dataQuality        = 'Unavailable'
-            metrics            = @()
-            findings           = @()
-            warnings           = @()
-            errors             = @([PSCustomObject]@{
-                    code    = $failureCode
-                    message = $failureMessage
-                })
-            rawOutputReference = $null
+        return [PSCustomObject]@{
+            contractVersion='1.0'; executionId=$executionId; runId=$RuntimeContext.RunId
+            moduleId=$registration.ModuleId; moduleVersion=$registration.Version
+            startedAtUtc=$startedText; completedAtUtc=[DateTime]::UtcNow.ToString('o')
+            durationMs=[int][Math]::Min([int]::MaxValue,([DateTime]::UtcNow-$started).TotalMilliseconds)
+            executionStatus=$hostStatus; dataQuality='Unavailable'
+            metrics=@(); findings=@(); warnings=@()
+            errors=@([PSCustomObject]@{code=$failureCode; message="Module host did not produce an accepted result. Exit code: $exitCode; status: $hostStatus."})
+            rawOutputReference=$null
         }
     }
-    else {
-        # Ensure status fields are set correctly
-        if ($executionStatus -eq 'TimedOut') {
-            $result | Add-Member -NotePropertyName 'executionStatus' -NotePropertyValue 'TimedOut' -Force
-        }
-    }
-
-    # Clean up runner script
-    Remove-Item -LiteralPath $childScriptPath -Force -ErrorAction SilentlyContinue
-
     return $result
 }
 

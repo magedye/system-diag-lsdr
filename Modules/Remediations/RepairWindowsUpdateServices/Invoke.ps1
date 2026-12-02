@@ -51,7 +51,7 @@ foreach ($svcName in $targetServices) {
         $service = Get-Service -Name $svcName -ErrorAction Stop
         $statusBefore = $service.Status.ToString()
 
-        Restart-Service -Name $svcName -Force -ErrorAction Stop
+        Restart-Service -Name $svcName -ErrorAction Stop
 
         $deadline = (Get-Date).AddSeconds(20)
         do {

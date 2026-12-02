@@ -185,6 +185,17 @@ function Invoke-LsdrRemediation {
         return $blockedResult
     }
 
+    if ($null -ne $manifest.PSObject.Properties['enabled'] -and $manifest.enabled -ne $true) {
+        Write-LsdrRemediationAudit -RuntimeContext $RuntimeContext -Manifest $manifest -ExecutionId $executionId `
+            -Target $Target -Result 'Blocked' -PreviewShown $false -ApprovalState 'RejectedByPolicy'
+        return New-LsdrRemediationResult -ExecutionId $executionId -RunId $RuntimeContext.RunId `
+            -RemediationId $RemediationId -RemediationVersion $manifest.version `
+            -StartedAtUtc $startedAtStr -CompletedAtUtc (Get-LsdrUtcTimestamp) `
+            -ExecutionStatus 'Failed' -RiskLevel $manifest.riskLevel -SimulationMode $manifest.simulationMode `
+            -PreviewShown $false -ApprovalMethod 'NoneForPreview' -RestartRequired $restartRequired -RollbackAvailability 'None' `
+            -Errors @([pscustomobject]@{code='RemediationUnavailable'; message='This remediation is unavailable pending a qualified execution and recovery plan.'})
+    }
+
     # Interactive approval (unless Force) - delegates to the UI interaction layer
     $approvalMethod = if ($Force) { 'NonInteractiveExplicit' } else { 'Interactive' }
     if (-not $Force) {
@@ -242,7 +253,7 @@ function Invoke-LsdrRemediation {
 
     # Launch isolated process
     $psi = [System.Diagnostics.ProcessStartInfo]::new()
-    $psi.FileName = 'powershell.exe'
+    $psi.FileName = (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell/v1.0/powershell.exe')
     $psi.Arguments = "-NoProfile -NonInteractive -File `"$entryPoint`" -InputPath `"$inputPath`" -OutputPath `"$outputPath`""
     $psi.UseShellExecute = $false
     $psi.RedirectStandardOutput = $true
@@ -304,7 +315,7 @@ function Invoke-LsdrRemediation {
     if ($result.executionStatus -eq 'Completed' -and (Test-Path -LiteralPath $verifyEntryPoint)) {
         $verifyOutputPath = Join-Path $RuntimeContext.TempPath "$executionId-verify-output.json"
         $verifyPsi = [System.Diagnostics.ProcessStartInfo]::new()
-        $verifyPsi.FileName = 'powershell.exe'
+        $verifyPsi.FileName = (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell/v1.0/powershell.exe')
         $verifyPsi.Arguments = "-NoProfile -NonInteractive -File `"$verifyEntryPoint`" -InputPath `"$inputPath`" -OutputPath `"$verifyOutputPath`""
         $verifyPsi.UseShellExecute = $false
         $verifyPsi.RedirectStandardOutput = $true

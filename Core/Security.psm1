@@ -169,46 +169,43 @@ function Protect-LsdrObject {
 function Test-LsdrPathSafe {
     <#
     .SYNOPSIS
-        Validates that a path does not traverse outside approved roots and is not a reparse point.
-    .PARAMETER Path
-        The path to validate.
-    .PARAMETER ApprovedRoot
-        The approved root directory.
+        Checks an absolute local path and its ancestors before accessing it.
     #>
     [CmdletBinding()]
     [OutputType([bool])]
     param(
-        [Parameter(Mandatory)]
-        [string]$Path,
-
-        [Parameter(Mandatory)]
-        [string]$ApprovedRoot
+        [Parameter(Mandatory)][string]$Path,
+        [string]$ApprovedRoot,
+        [switch]$MustExist
     )
 
     try {
-        $fullPath = [System.IO.Path]::GetFullPath($Path)
-        $fullRoot = [System.IO.Path]::GetFullPath($ApprovedRoot)
-
-        # Check traversal
-        if (-not $fullPath.StartsWith($fullRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
-            return $false
+        $windows = -not $PSVersionTable.ContainsKey('Platform') -or $PSVersionTable.Platform -eq 'Win32NT'
+        if (-not [IO.Path]::IsPathRooted($Path) -or $Path -match '^[\\/]{2}|[\x00-\x1f"]') { return $false }
+        if ($windows -and $Path -notmatch '^[A-Za-z]:[\\/][^:]*$') { return $false }
+        $fullPath = [IO.Path]::GetFullPath($Path)
+        $driveRoot = [IO.Path]::GetPathRoot($fullPath)
+        $comparison = if ($windows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+        if ($ApprovedRoot) {
+            $root = [IO.Path]::GetFullPath($ApprovedRoot).TrimEnd([char[]]@('\', '/'))
+            $prefix = $root + [IO.Path]::DirectorySeparatorChar
+            if (-not $fullPath.Equals($root, $comparison) -and -not $fullPath.StartsWith($prefix, $comparison)) { return $false }
         }
+        if ($windows -and [IO.DriveInfo]::new($driveRoot).DriveType -eq [IO.DriveType]::Network) { return $false }
 
-        # Check for reparse points in path components
-        $current = $fullRoot
-        $relative = $fullPath.Substring($fullRoot.Length).TrimStart('\', '/')
-        $segments = $relative.Split(@('\', '/'), [System.StringSplitOptions]::RemoveEmptyEntries)
-
-        foreach ($segment in $segments) {
-            $current = Join-Path $current $segment
-            if (Test-Path -LiteralPath $current) {
-                $item = Get-Item -LiteralPath $current -Force
-                if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
-                    return $false
-                }
+        $cursor = $driveRoot
+        $item = Get-Item -LiteralPath $cursor -Force -ErrorAction Stop
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $false }
+        foreach ($segment in $fullPath.Substring($driveRoot.Length).Split([char[]]@('\', '/'), [StringSplitOptions]::RemoveEmptyEntries)) {
+            $cursor = Join-Path $cursor $segment
+            try {
+                $item = Get-Item -LiteralPath $cursor -Force -ErrorAction Stop
             }
+            catch {
+                return (-not $MustExist -and $_.CategoryInfo.Category -eq [Management.Automation.ErrorCategory]::ObjectNotFound)
+            }
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $false }
         }
-
         return $true
     }
     catch {

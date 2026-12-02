@@ -10,7 +10,7 @@ Set-StrictMode -Version Latest
 
 # Contract version constant
 $script:ContractVersion = '1.0'
-$script:ProductVersion = '0.1.0'
+$script:ProductVersion = '0.2.0'
 
 function Get-LsdrContractVersion {
     <#

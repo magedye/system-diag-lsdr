@@ -1,0 +1,104 @@
+{
+  "schemaVersion": "1.0",
+  "moduleId": "LSDR.DIAG.RuntimeInspector",
+  "displayName": "Windows Inspector - Runtime and Project Investigation",
+  "version": "1.1.0",
+  "kind": "Diagnostic",
+  "category": "ProcessService",
+  "description": "Bounded current and historical inventory with project attribution, evidence gaps, sanitized output and optional explicit network probes.",
+  "entryPoint": "Invoke.ps1",
+  "minimumPowerShell": "5.1",
+  "supportedPlatforms": {
+    "architecture": [
+      "x64"
+    ],
+    "osFamilies": [
+      "Windows11",
+      "Windows10_22H2_Legacy"
+    ]
+  },
+  "requiresAdmin": false,
+  "requiresInternet": false,
+  "timeoutSeconds": 300,
+  "estimatedDurationSeconds": 15,
+  "retryPolicy": "None",
+  "dataSensitivity": "Moderate",
+  "parameters": [
+    {
+      "name": "View",
+      "type": "string",
+      "default": "Scan",
+      "enum": [
+        "Scan",
+        "Dashboard",
+        "History",
+        "Projects",
+        "Readiness",
+        "Resources",
+        "Network",
+        "Compare",
+        "Search",
+        "Port",
+        "Inspect",
+        "Watch", "Srum"
+      ]
+    },
+    {
+      "name": "Profile",
+      "type": "string",
+      "default": "Quick",
+      "enum": [
+        "Quick",
+        "Standard",
+        "Full", "Deep", "Custom"
+      ]
+    },
+    {
+      "name": "MaxEvents",
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 10000,
+      "default": 2000
+    },
+    {
+      "name": "Seconds",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 240,
+      "default": 2
+    },
+    {
+      "name": "Query",
+      "type": "string",
+      "description": "Literal filter; never executed."
+    },
+    {
+      "name": "ProjectRoots",
+      "type": "array",
+      "description": "Explicit local project scopes; no whole-disk scan."
+    },
+    {
+      "name": "Window",
+      "type": "string",
+      "default": "Last30Minutes"
+    },
+    {
+      "name": "ProbeHost",
+      "type": "string",
+      "description": "Optional explicit TCP target. Omitted for passive configuration."
+    }
+  ],
+  "produces": [
+    "Metric",
+    "Finding"
+  ],
+  "publisher": "LSDR",
+  "license": "MIT",
+  "tags": [
+    "inspector",
+    "history",
+    "projects",
+    "terminal",
+    "read-only"
+  ]
+}

@@ -61,28 +61,33 @@ BeforeAll {
         }
     }
 
-    function Get-TestModuleRegistration {
-        <#
-        .SYNOPSIS
-            Builds a fake module registration for direct Invoke-LsdrModule tests.
-        #>
-        param(
-            [Parameter(Mandatory)]
-            [string]$ModuleId,
+    function Invoke-TestModule {
+        param($RuntimeContext, [string]$EntryPoint, [int]$Timeout, $Config)
 
-            [Parameter(Mandatory)]
-            [string]$EntryPoint,
+        $fixtureRoot = Join-Path $RuntimeContext.TempPath 'fixture-install'
+        $core = Join-Path $fixtureRoot 'Core'
+        $package = Join-Path $fixtureRoot 'Modules/Diagnostics/Snapshot'
+        $null = New-Item -ItemType Directory -Path $core, $package -Force
+        foreach ($name in @('Contracts.psm1', 'Security.psm1', 'ModuleRegistry.psm1', 'ModuleRunner.psm1', 'ModuleHost.ps1', 'TrustedModules.psd1')) {
+            Copy-Item -LiteralPath (Join-Path $script:corePath $name) -Destination $core
+        }
+        $manifest = Get-Content -LiteralPath (Join-Path $script:repoRoot 'Modules/Diagnostics/Snapshot/module.json') -Raw | ConvertFrom-Json
+        $manifest.timeoutSeconds = $Timeout
+        $manifest | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $package 'module.json') -Encoding UTF8
+        if (Test-Path -LiteralPath $EntryPoint -PathType Leaf) {
+            Copy-Item -LiteralPath $EntryPoint -Destination (Join-Path $package 'Invoke.ps1')
+        }
 
-            [string]$Version = '1.0.0',
-
-            [int]$Timeout = 30
-        )
-
-        return [PSCustomObject]@{
-            ModuleId   = $ModuleId
-            Version    = $Version
-            EntryPoint = $EntryPoint
-            Timeout    = $Timeout
+        $runner = Import-Module (Join-Path $core 'ModuleRunner.psm1') -PassThru -Force
+        try {
+            & $runner {
+                param($Context, $Settings)
+                $registration = Get-LsdrModuleById -ModuleId 'LSDR.DIAG.Snapshot'
+                Invoke-LsdrModule -RuntimeContext $Context -ModuleRegistration $registration -Config $Settings
+            } $RuntimeContext $Config 3>$null
+        }
+        finally {
+            Remove-Module -ModuleInfo $runner -Force
         }
     }
 }
@@ -110,17 +115,14 @@ Start-Sleep -Seconds 30
     }
 
     It 'Kills a long-running module after the configured timeout' {
-        $reg = Get-TestModuleRegistration -ModuleId 'TEST.DIAG.Sleep' -EntryPoint $script:sleepModulePath -Timeout 2
         $ctx = Get-TestRuntimeContext -TempPath $script:testTemp
         $config = Get-TestConfig
 
-        $sw = [System.Diagnostics.Stopwatch]::StartNew()
-        $result = Invoke-LsdrModule -RuntimeContext $ctx -ModuleRegistration $reg -Config $config
-        $sw.Stop()
+        $result = Invoke-TestModule -RuntimeContext $ctx -Config $config -EntryPoint $script:sleepModulePath -Timeout 5
 
         $result.executionStatus | Should -Be 'TimedOut'
-        $result.durationMs | Should -BeGreaterOrEqual 1500
-        $sw.ElapsedMilliseconds | Should -BeLessThan 5000
+        $result.durationMs | Should -BeGreaterOrEqual 4500
+        $result.durationMs | Should -BeLessThan 8000
 
         $pidPath = Join-Path $script:testTemp 'sleep-module-pid.txt'
         $pidPath | Should -Exist
@@ -192,11 +194,10 @@ $result | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $OutputPath -Encod
     }
 
     It 'Runs the module in a child process with a different PID' {
-        $reg = Get-TestModuleRegistration -ModuleId 'TEST.DIAG.PidEcho' -EntryPoint $script:pidModulePath -Timeout 10
         $ctx = Get-TestRuntimeContext -TempPath $script:testTemp
         $config = Get-TestConfig
 
-        $result = Invoke-LsdrModule -RuntimeContext $ctx -ModuleRegistration $reg -Config $config
+        $result = Invoke-TestModule -RuntimeContext $ctx -Config $config -EntryPoint $script:pidModulePath -Timeout 10
 
         $result.executionStatus | Should -Be 'Completed'
         $result.PSObject.Properties['childPid'] | Should -Not -BeNullOrEmpty
@@ -216,18 +217,14 @@ Describe 'ModuleRunner failure containment' {
         }
     }
 
-    It 'Returns a Failed result for a non-existent module entry point' {
+    It 'Refuses a package with a non-existent module entry point' {
         $missingPath = Join-Path $script:testTemp 'DefinitelyMissingModule.ps1'
-        $reg = Get-TestModuleRegistration -ModuleId 'TEST.DIAG.Missing' -EntryPoint $missingPath -Timeout 5
         $ctx = Get-TestRuntimeContext -TempPath $script:testTemp
         $config = Get-TestConfig
 
-        $result = Invoke-LsdrModule -RuntimeContext $ctx -ModuleRegistration $reg -Config $config
+        { Invoke-TestModule -RuntimeContext $ctx -Config $config -EntryPoint $missingPath -Timeout 5 } | Should -Throw '*Module not found in registry*'
 
-        $result.executionStatus | Should -Be 'Failed'
-        $errorCodes = @($result.errors | Select-Object -ExpandProperty code)
-        $errorCodes | Should -Not -BeNullOrEmpty
-        ($errorCodes -join ',') | Should -Match 'ModuleException|NoValidOutput'
+
     }
 }
 

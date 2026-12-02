@@ -23,7 +23,7 @@ BeforeAll {
         @{ Id = 'LSDR.REM.RestartAllowedService'; Dir = 'RestartAllowedService'; HasRollback = $false }
         @{ Id = 'LSDR.REM.ClearSafeTempFiles'; Dir = 'ClearSafeTempFiles'; HasRollback = $false }
         @{ Id = 'LSDR.REM.RepairWindowsUpdateServices'; Dir = 'RepairWindowsUpdateServices'; HasRollback = $false }
-        @{ Id = 'LSDR.REM.ClearWindowsUpdateDownloadCache'; Dir = 'ClearWindowsUpdateDownloadCache'; HasRollback = $true }
+        @{ Id = 'LSDR.REM.ClearWindowsUpdateDownloadCache'; Dir = 'ClearWindowsUpdateDownloadCache'; HasRollback = $false }
         @{ Id = 'LSDR.REM.RepairSystemFiles'; Dir = 'RepairSystemFiles'; HasRollback = $false }
     )
 }
@@ -63,7 +63,7 @@ Describe 'Remediation Module Manifests' {
         }
     }
 
-    It 'Only ClearWindowsUpdateDownloadCache declares a rollbackEntryPoint' {
+    It 'Only explicitly authorized remediations may declare a standalone rollback entry point' {
         foreach ($mod in $expectedModules) {
             $manifestPath = Join-Path $remRoot $mod.Dir 'module.json'
             $json = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -160,11 +160,20 @@ Describe 'Safety: RestartAllowedService allowlist gate' {
         $restartIndex | Should -BeGreaterThan $gateIndex
     }
 
-    It 'RepairWindowsUpdateServices and ClearWindowsUpdateDownloadCache also gate on the allowlist' {
-        foreach ($dir in @('RepairWindowsUpdateServices', 'ClearWindowsUpdateDownloadCache')) {
-            $content = Get-Content -LiteralPath (Join-Path $remRoot "$dir\Invoke.ps1") -Raw -Encoding UTF8
-            $content | Should -Match 'allowedServices'
-            $content | Should -Match 'ServiceNotAllowlisted'
+    It 'RepairWindowsUpdateServices gates on the allowlist' {
+        $content = Get-Content -LiteralPath (Join-Path $remRoot 'RepairWindowsUpdateServices/Invoke.ps1') -Raw -Encoding UTF8
+        $content | Should -Match 'allowedServices'
+        $content | Should -Match 'ServiceNotAllowlisted'
+        $content | Should -Not -Match '\bRestart-Service[^\r\n]*-Force'
+    }
+
+    It 'The unavailable update cache action and standalone rollback contain no mutation commands' {
+        $folder = Join-Path $remRoot 'ClearWindowsUpdateDownloadCache'
+        $manifest = Get-Content -LiteralPath (Join-Path $folder 'module.json') -Raw | ConvertFrom-Json
+        $manifest.enabled | Should -BeFalse
+        foreach ($scriptFile in @('Invoke.ps1', 'Rollback.ps1')) {
+            $content = Get-Content -LiteralPath (Join-Path $folder $scriptFile) -Raw -Encoding UTF8
+            $content | Should -Not -Match '\b(?:Stop-Service|Restart-Service|Start-Service|Remove-Item|Rename-Item)\b'
         }
     }
 }

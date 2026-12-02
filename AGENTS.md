@@ -4,9 +4,7 @@ This file provides guidance to Qoder (qoder.com) when working with code in this 
 
 ## What this repository is
 
-This is the **LSDR Toolkit** (Local System Diagnostic and Remediation Toolkit) project. The current
-deliverable is engineering MVP `0.1.0`: a production-quality, local-first, **Windows PowerShell 5.1**
-diagnostics-and-remediation product.
+This is the **LSDR Toolkit** (Local System Diagnostic and Remediation Toolkit) project. The project started with local-first Windows PowerShell 5.1 engineering MVP 0.1.0 and is evolving under the post-MVP scope below.
 
 The original inputs (now collected under `Reference/`, separate from the product):
 
@@ -27,6 +25,14 @@ The original inputs (now collected under `Reference/`, separate from the product
 **`Core/`, `lsdr.ps1`, and the module catalog now exist** — see "Target architecture" below. This section
 records what the original inputs were and where they now live, not the current build state.
 
+
+## Owner-authorized post-MVP scope
+
+The Owner's 2026-12-02 Architecture, Scope and Execution Authorization opens the previous MVP scope for the Windows Inspector and Network and Data Activity milestones. See [Post-MVP integration plan and acceptance map](Docs/Post-MVP-Integration.md) for the binding scope delta, compatibility decisions and acceptance evidence requirements. The original ZIPs remain the record of the MVP and apply where compatible with this decision.
+
+Preserve the LSDR CLI and use one shared core, evidence model, and governed remediation engine. The Windows Inspector console and its structured automation interface add bounded local discovery, history, terminal and project attribution, comparison, and reporting. The Network and Data Activity milestone starts with local offline SRUM imports. Live SRUM, VSS, per-process measurements and third-party telemetry require separately established feasibility and applicable authority. Windows PowerShell 5.1 remains mandatory; verify PowerShell 7 compatibility where supported.
+
+The project remains local-first and defaults to read-only. Keep the existing security controls, legacy quarantine, unsupported mutation prohibitions, qualification evidence requirements, and separate release acceptance. Explicitly scoped local candidate commits are authorized; remote delivery and deployment require their applicable Owner authorization.
 ## Reading the authoritative specification
 
 The specs live inside the ZIPs, not as loose files. Extract them to a scratch location (do not commit the
@@ -45,8 +51,7 @@ Expand-Archive -Path .\Reference\LSDR_Agent_Handoff_v1.3.zip           -Destinat
 4. Other files in `LSDR_Technical_Documentation_v1.0/` (docs `00`–`19`, `schemas/`, `examples/`)
 5. The two aggregate PowerShell scripts — quarantined reference only
 
-Product, architecture, scope, storage, module count, remediation scope, and roadmap decisions are **closed**.
-Do not ask for them and do not expand the MVP with roadmap (Document 13) features.
+The original MVP decisions apply except for the documented Owner-authorized post-MVP scope delta. Unrelated roadmap features remain out of scope.
 
 ## Target architecture (big picture)
 
@@ -70,7 +75,7 @@ persistence**. No resident service, no GUI, no network dependency.
 - Runtime data lives under `%LOCALAPPDATA%\LSDR` (overridable via `-DataPath`): `Runs\YYYY\MM\<RunId>\`,
   `Audit\audit-YYYY-MM.jsonl` (hash-chained), `Baselines\`, `Reports\`, `Temp\<RunId>\`.
 
-**Scope of the MVP:** 11 diagnostic modules (D01–D11), 7 atomic low/medium-risk remediations (R01–R07),
+**Original MVP compatibility scope:** 11 diagnostic modules (D01–D11), 7 atomic low/medium-risk remediations (R01–R07),
 Quick/Standard/Full/Custom profiles plus 10 scenarios, three modes (ReadOnly / Operator / Developer), and
 JSON/JSONL storage with history, baseline, two-run comparison, audit chain, and reports.
 

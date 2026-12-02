@@ -42,7 +42,7 @@ $executionStatus = 'Completed'
 
 # --- Safety gate: exact, case-insensitive match against the allowlist only ---
 $isAllowed = $false
-if ($target) {
+if ($target -and -not [Management.Automation.WildcardPattern]::ContainsWildcardCharacters($target)) {
     $isAllowed = [bool]($allowedServices | Where-Object { $_ -eq $target })
 }
 $preconditions.Add([PSCustomObject]@{ description = "Target service '$target' is in the configured allowlist"; met = $isAllowed })
@@ -58,7 +58,9 @@ elseif (-not $isAllowed) {
 else {
     $service = $null
     try {
-        $service = Get-Service -Name $target -ErrorAction Stop
+        $matches = @(Get-Service -Name $target -ErrorAction Stop | Where-Object Name -IEQ $target)
+        if ($matches.Count -ne 1) { throw 'Service identity is ambiguous or unavailable.' }
+        $service = $matches[0]
         $preconditions.Add([PSCustomObject]@{ description = "Target service '$target' exists on this host"; met = $true })
     }
     catch {
@@ -70,14 +72,13 @@ else {
     if ($null -ne $service) {
         try {
             $statusBefore = $service.Status.ToString()
-            Restart-Service -Name $target -Force -ErrorAction Stop
+            Restart-Service -InputObject $service -ErrorAction Stop
 
             $deadline = (Get-Date).AddSeconds(30)
             do {
                 Start-Sleep -Milliseconds 500
-                $service = Get-Service -Name $target -ErrorAction Stop
+                $service.Refresh()
             } while ($service.Status -ne 'Running' -and (Get-Date) -lt $deadline)
-
             $statusAfter = $service.Status.ToString()
 
             $changes.Add([PSCustomObject]@{

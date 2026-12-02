@@ -87,12 +87,12 @@ Describe 'LSDR CLI end-to-end integration' {
 }
 
 Describe 'Modules action' {
-    It 'lists 11 diagnostics and 7 remediations' {
+    It 'lists 12 diagnostics and 7 remediations' {
         $response = Invoke-LsdrCli -Action Modules -DataPath $script:dataRoot
         $response.ExitCode | Should -Be 0
         $diagnosticCount = ($response.Output -split '\[Diagnostic\]').Count - 1
         $remediationCount = ($response.Output -split '\[Remediation\]').Count - 1
-        $diagnosticCount | Should -Be 11
+        $diagnosticCount | Should -Be 12
         $remediationCount | Should -Be 7
     }
 }

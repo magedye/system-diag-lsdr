@@ -16,11 +16,12 @@ BeforeAll {
 
 Describe 'Contract: Trusted Module Registry' {
     Context 'Get-LsdrTrustedModuleIds' {
-        It 'Lists exactly the 11 trusted diagnostic module IDs' {
+        It 'Lists exactly the 12 trusted diagnostic module IDs' {
             $ids = Get-LsdrTrustedModuleIds -Kind 'Diagnostic'
-            $ids.Count | Should -Be 11
+            $ids.Count | Should -Be 12
             $ids | Should -Contain 'LSDR.DIAG.Snapshot'
             $ids | Should -Contain 'LSDR.DIAG.WindowsUpdate'
+            $ids | Should -Contain 'LSDR.DIAG.RuntimeInspector'
         }
 
         It 'Lists exactly the 7 trusted remediation module IDs' {

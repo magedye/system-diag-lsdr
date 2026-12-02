@@ -28,6 +28,7 @@ $productPaths = @(
     'Tools'
     'Tests'
     'lsdr.ps1'
+    'Inspect-Windows.ps1'
     'config.default.json'
 ) | ForEach-Object { Join-Path $repoRoot $_ } | Where-Object { Test-Path -LiteralPath $_ }
 

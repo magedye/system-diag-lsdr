@@ -7,6 +7,7 @@
     elevation state, and creates the runtime context object used by all other modules.
 #>
 Set-StrictMode -Version Latest
+Import-Module (Join-Path $PSScriptRoot 'Security.psm1') -ErrorAction Stop
 
 function Test-LsdrPlatformSupported {
     <#
@@ -118,7 +119,9 @@ function Initialize-LsdrRuntime {
 
         [Parameter(Mandatory)]
         [ValidateSet('Doctor', 'Scan', 'Scenario', 'Remediate', 'Compare', 'Baseline', 'Report', 'Modules', 'History', 'Maintenance')]
-        [string]$Action
+        [string]$Action,
+
+        [switch]$Transient
     )
 
     $platform = Test-LsdrPlatformSupported
@@ -136,6 +139,12 @@ function Initialize-LsdrRuntime {
     # Expand environment variables in path
     $dataRoot = [System.Environment]::ExpandEnvironmentVariables($dataRoot)
 
+    if (-not [IO.Path]::IsPathRooted($dataRoot)) {
+        $dataRoot = Join-Path (Get-Location).ProviderPath $dataRoot
+    }
+    if (-not (Test-LsdrPathSafe -Path $dataRoot)) { throw 'The data root must be a safe local path.' }
+    $dataRoot = [IO.Path]::GetFullPath($dataRoot)
+
     # Generate run ID
     $runId = [guid]::NewGuid().ToString()
 
@@ -149,8 +158,13 @@ function Initialize-LsdrRuntime {
     $baselinePath = Join-Path $dataRoot "Baselines"
     $reportPath = Join-Path $dataRoot "Reports"
 
-    # Ensure directories exist
-    foreach ($dir in @($runPath, $tempPath, $auditPath, $baselinePath, $reportPath)) {
+    $directories = @($runPath, $tempPath, $auditPath, $baselinePath, $reportPath)
+    if ($Transient) {
+        $tempPath = Join-Path ([IO.Path]::GetTempPath()) ("LSDR-Inspector-" + $runId)
+        $directories = @($tempPath)
+    }
+    foreach ($dir in $directories) {
+        if (-not (Test-LsdrPathSafe -Path $dir)) { throw 'A runtime directory is unsafe.' }
         if (-not (Test-Path -LiteralPath $dir)) {
             $null = New-Item -ItemType Directory -Path $dir -Force
         }
@@ -174,7 +188,7 @@ function Initialize-LsdrRuntime {
         UserId         = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
         MachineName    = $env:COMPUTERNAME
         IsSupported    = $platform.IsSupported
-        ProductVersion = '0.1.0'
+        ProductVersion = '0.2.0'
     }
 
     return $context
