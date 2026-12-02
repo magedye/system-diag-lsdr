@@ -28,8 +28,6 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue'
 $core=Join-Path $PSScriptRoot 'Core'
-Import-Module (Join-Path $core 'InspectorRuntime.psm1') -DisableNameChecking -ErrorAction Stop
-Import-Module (Join-Path $core 'InspectorReporting.psm1') -DisableNameChecking -ErrorAction Stop
 if($Mode -eq 'SelfTest') {
     & (Join-Path $PSScriptRoot 'Tests/Inspector/Run-Tests.ps1')
     return
@@ -47,6 +45,7 @@ if($Mode -eq 'Package') {
     if($verification.signatureStatus -ne 'Passed'){$packageCoverage=@([pscustomobject]@{Source='PackageSignatures';Status='Unavailable';Count=0;Reason=$verification.signatureStatus;Message='Authenticode signatures or AllSigned readiness were not established.'})}
     $result=ConvertTo-WIResult -View Package -Data ([pscustomobject]@{records=@();package=$verification}) -Errors $packageErrors -Coverage $packageCoverage
 } else {
+    Import-Module (Join-Path $core 'InspectorRuntime.psm1') -DisableNameChecking -ErrorAction Stop
     $view=if($Mode -eq 'Report'){'Scan'}else{$Mode}
     $parameters=@{View=$view;Profile=$Profile;Port=$Port;ProjectRoots=$ProjectRoots;Window=$Window;MaxEvents=$MaxEvents;ProbePort=$ProbePort;Seconds=$Seconds;SrumTimeBasis=$SrumTimeBasis}
     foreach($name in @('Query','SrumCsvPath','InputSnapshot','BeforePath','AfterPath','ProbeHost','RecordId','ScriptPath')) {
@@ -60,6 +59,7 @@ if($Mode -eq 'Package') {
 }
 if($Mode -eq 'Report' -and -not $OutputDirectory){$OutputDirectory=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'WindowsInspector/Reports'}
 if($OutputDirectory) {
+    Import-Module (Join-Path $core 'InspectorReporting.psm1') -DisableNameChecking -ErrorAction Stop
     $files=Export-WIResult -Result $result -OutputDirectory $OutputDirectory
     $result.extensions.inspector.data | Add-Member -NotePropertyName exports -NotePropertyValue $files -Force
 }

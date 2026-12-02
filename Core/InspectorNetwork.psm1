@@ -212,6 +212,7 @@ function Get-WIComparisonScopeKey {
     param([AllowNull()][object]$Scope)
     if($null -eq $Scope){return $null}
     if($Scope -is [string]){return $Scope}
+    if ((Get-WIProperty $Scope dataSource '') -eq 'ImportedSnapshot' -and -not (Get-WIProperty $Scope sourceScopeId '')) { return $null }
     $explicit=[string](Get-WIProperty $Scope ScopeId '')
     if($explicit){return $explicit}
     $normalized=[ordered]@{}
@@ -309,4 +310,4 @@ function Compare-WIInventory {
     return [pscustomobject]@{Comparable=$true;Reason='Same host and explicit scope. Each change is also gated on complete source coverage; observations do not identify cause.';Changes=$changes.ToArray();Coverage=@((ConvertTo-WINetworkCoverage 'SnapshotComparison' $(if(@($changes.ToArray() | Where-Object {$_.ChangeType -eq 'Incomparable'}).Count){'Partial'}else{'Complete'}) $changes.Count 'Comparison of manually selected snapshots.'));BeforeAt=$beforeAt;AfterAt=$afterAt}
 }
 
-Export-ModuleMember -Function Get-WINetworkContext,Get-WIProcessResources,Compare-WIInventory
+Export-ModuleMember -Function Get-WINetworkContext,Get-WIProcessResources,Compare-WIInventory,Get-WIComparisonScopeKey

@@ -26,6 +26,33 @@ Assert-WI -Condition ($redactedJson -notmatch 'opaque-literal|tokenvalue123|u:pa
 $cwd=Join-Path ([IO.Path]::GetTempPath()) ('wi-contracts-'+[guid]::NewGuid().ToString('N'))
 $null=New-Item -ItemType Directory -Path $cwd
 try{
+    $nested = Protect-WIObject -InputObject ([ordered]@{
+        Kind = 'HistoryEvent'; Message = 'historical-canary'
+        records = @([pscustomobject]@{ Nested = @(); Label = 'fixture' })
+    })
+    Assert-WI -Condition ($nested.records -is [array] -and $nested.records.Count -eq 1 -and
+        $nested.records[0].Nested -is [array] -and $nested.records[0].Nested.Count -eq 0 -and
+        $nested.Message -eq '[OMITTED FROM EXPORT]') -Message 'Redaction: dictionary records preserve empty and singleton arrays and omit event messages.'
+
+    Import-Module (Join-Path $contractRoot 'Core/Storage.psm1') -DisableNameChecking
+    $boundedPath = Join-Path $cwd 'bounded.json'
+    Write-LsdrJsonAtomic -InputObject @{ Marker = 'unchanged' } -Path $boundedPath
+    $originalHash = (Get-FileHash -LiteralPath $boundedPath).Hash
+    $oversizeRejected = $false
+    try { Write-LsdrJsonAtomic -InputObject @{ Marker = ('x' * 2000) } -Path $boundedPath -MaxBytes 32 }
+    catch { $oversizeRejected = $_.Exception.Message -match 'byte limit' }
+    Assert-WI -Condition ($oversizeRejected -and (Get-FileHash -LiteralPath $boundedPath).Hash -eq $originalHash) -Message 'Transport: rejecting oversized UTF-8 JSON preserves the existing destination.'
+
+    $scopedPath = Join-Path $cwd 'scoped.json'
+    $sourceSnapshot = [pscustomobject]@{
+        SchemaVersion = '1.0'; ComputerName = 'Synthetic'; Records = @(); Coverage = @()
+        Scope = [pscustomobject]@{ ScopeId = 'original-dns-only-scope'; View = 'Scan'; Sources = @('dns') }
+    }
+    Write-LsdrJsonAtomic -InputObject $sourceSnapshot -Path $scopedPath
+    $derived = Get-WIInspectorResult -View Scan -InputSnapshot $scopedPath
+    $scope = $derived.extensions.inspector.query
+    Assert-WI -Condition ($scope.sourceScopeId -eq (Get-WIHash -Text 'original-dns-only-scope') -and
+        $scope.scopeId -ne (Get-WIHash -Text 'Scan|Quick||1234|')) -Message 'Comparison: a scoped import retains source identity and differs from the live full-scan scope.'
     $datePath=Join-Path $cwd 'date.json'
     [IO.File]::WriteAllText($datePath,'{"BootId":"2026-12-02T09:00:00.0000000Z"}',[Text.Encoding]::UTF8)
     $date=Read-WIJsonDocument $datePath

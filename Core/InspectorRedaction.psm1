@@ -3,9 +3,22 @@ Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'InspectorCommon.psm1') -DisableNameChecking
 # Export files are sanitized by default. Backups needed for restore are handled separately.
 
+$script:SensitiveFieldPattern = [regex]::new('(?i)(password|passwd|secret|credential|token|api.?key)')
+$script:OmittedFields = [Collections.Generic.HashSet[string]]::new([string[]]@(
+    'CommandLine', 'ParentCommandLine', 'CommandPattern', 'Arguments', 'ValueData',
+    'UninstallString', 'QuietUninstallString', 'SafePreview', 'SafeDecodedPreview',
+    'DecodedCommand', 'DecodedText', 'DecodeError', 'ScriptContent', 'ScriptText',
+    'RawCommand', 'RawXml', 'sourceQuery', 'Filter', 'Xml', 'Text', 'Body', 'Details',
+    'Authorization', 'ProxyAuthorization', 'Cookie', 'SetCookie'
+), [StringComparer]::OrdinalIgnoreCase)
+
 function Protect-WIText {
     [CmdletBinding()]
     param([AllowNull()][AllowEmptyString()][string]$Text)
+    return Protect-WIString $Text
+}
+
+function Protect-WIString ($Text) {
     if ($null -eq $Text) { return $null }
     # Existing patterns require punctuation/whitespace or a longer opaque token.
     # Short scalar labels and empty optional fields need no pattern replacements.
@@ -33,38 +46,45 @@ function Protect-WIText {
 function Protect-WIObject {
     [CmdletBinding()]
     param([AllowNull()][object]$InputObject, [int]$Depth = 0)
-    if ($Depth -gt 24) { return '[OMITTED: depth limit]' }
-    if ($null -eq $InputObject) { return $null }
-    if ($InputObject -is [string]) { return Protect-WIText -Text $InputObject }
-    if ($InputObject -is [datetime] -or $InputObject -is [DateTimeOffset]) { return $InputObject.ToString('o') }
-    if ($InputObject -is [ValueType]) { return $InputObject }
-    if ($InputObject -is [System.Collections.IDictionary]) {
-        $safe = [ordered]@{}
-        foreach ($key in $InputObject.Keys) {
-            $name = [string]$key
-            if ($name -match '(?i)(password|passwd|secret|credential|token|api.?key)' -or $name -match '(?i)^(CommandLine|ParentCommandLine|CommandPattern|Arguments|ValueData|UninstallString|QuietUninstallString|SafePreview|SafeDecodedPreview|DecodedCommand|DecodedText|DecodeError|ScriptContent|ScriptText|RawCommand|RawXml|sourceQuery|Filter|Xml|Text|Body|Details|Authorization|ProxyAuthorization|Cookie|SetCookie)$' -or ($name -eq 'Message' -and [string](Get-WIProperty $InputObject Kind '') -match 'Event|History')) {
-                $safe[$name] = '[OMITTED FROM EXPORT]'
-            } else { $safe[$name] = Protect-WIObject -InputObject $InputObject[$key] -Depth ($Depth + 1) }
-        }
-        return [pscustomobject]$safe
-    }
-    if ($InputObject -is [System.Collections.IEnumerable]) {
-        $items = New-Object 'System.Collections.Generic.List[object]'
-        foreach ($item in $InputObject) { $items.Add((Protect-WIObject -InputObject $item -Depth ($Depth + 1))) }
-        return ,$items.ToArray()
-    }
-    $result = [ordered]@{}
-    foreach ($property in $InputObject.PSObject.Properties) {
-        if ($property.MemberType -notin @('NoteProperty', 'Property', 'AliasProperty', 'ScriptProperty')) { continue }
-        $name = [string]$property.Name
-        if ($name -match '(?i)(password|passwd|secret|credential|token|api.?key)' -or $name -match '(?i)^(CommandLine|ParentCommandLine|CommandPattern|Arguments|ValueData|UninstallString|QuietUninstallString|SafePreview|SafeDecodedPreview|DecodedCommand|DecodedText|DecodeError|ScriptContent|ScriptText|RawCommand|RawXml|sourceQuery|Filter|Xml|Text|Body|Details|Authorization|ProxyAuthorization|Cookie|SetCookie)$' -or ($name -eq 'Message' -and [string](Get-WIProperty $InputObject Kind '') -match 'Event|History')) {
-            $result[$name] = '[OMITTED FROM EXPORT]'
-        } else {
-            try { $result[$name] = Protect-WIObject -InputObject $property.Value -Depth ($Depth + 1) } catch { $result[$name] = '[UNAVAILABLE]' }
-        }
-    }
-    return [pscustomobject]$result
+    return ,(Protect-WIValue $InputObject $Depth)
 }
 
+function Protect-WIValue ($Value, [int]$Depth) {
+    if ($Depth -gt 24) { return '[OMITTED: depth limit]' }
+    if ($null -eq $Value) { return $null }
+    if ($Value -is [string]) { return Protect-WIString $Value }
+    if ($Value -is [datetime] -or $Value -is [DateTimeOffset]) { return $Value.ToString('o') }
+    if ($Value -is [ValueType]) { return $Value }
+
+    $nextDepth = $Depth + 1
+    $dictionary = $Value -is [System.Collections.IDictionary]
+    if (-not $dictionary -and $Value -is [System.Collections.IEnumerable]) {
+        $items = [Collections.Generic.List[object]]::new()
+        foreach ($item in $Value) { $items.Add((Protect-WIValue $item $nextDepth)) }
+        return ,$items.ToArray()
+    }
+
+    $safe = [ordered]@{}
+    $properties = if ($dictionary) { $Value.Keys } else { $Value.PSObject.Properties }
+    foreach ($property in $properties) {
+        if ($dictionary) { $name = [string]$property }
+        else {
+            if ($property.MemberType -notin @('NoteProperty', 'Property', 'AliasProperty', 'ScriptProperty')) { continue }
+            $name = $property.Name
+        }
+        if ($script:OmittedFields.Contains($name) -or $script:SensitiveFieldPattern.IsMatch($name) -or
+            ($name -eq 'Message' -and [string](Get-WIProperty $Value Kind '') -match 'Event|History')) {
+            $safe[$name] = '[OMITTED FROM EXPORT]'
+        }
+        elseif ($dictionary) {
+            $safe[$name] = Protect-WIValue $Value[$property] $nextDepth
+        }
+        else {
+            try { $safe[$name] = Protect-WIValue $property.Value $nextDepth }
+            catch { $safe[$name] = '[UNAVAILABLE]' }
+        }
+    }
+    return [pscustomobject]$safe
+}
 
 Export-ModuleMember -Function @('Protect-WIText','Protect-WIObject')

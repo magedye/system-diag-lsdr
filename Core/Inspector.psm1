@@ -63,6 +63,7 @@ function Get-WIInspectorResult {
     param(
         [ValidateSet('Dashboard','Scan','Search','Port','History','Projects','Readiness','Resources','Network','Compare','Watch','Inspect','Srum')][string]$View='Scan',
         [ValidateSet('Quick','Standard','Full','Deep','Custom')][string]$Profile='Quick',[string]$Query,[ValidateRange(1,65535)][int]$Port=1234,
+        [ValidateSet('Processes','Startup','ScheduledTasks','Services','TCP','UDP','DNS','DoH','Applications')][string[]]$Sources = @(),
         [string[]]$ProjectRoots=@(),[string]$Window='Last30Minutes',[Nullable[datetime]]$StartUtc=$null,[Nullable[datetime]]$EndUtc=$null,
         [string]$SrumCsvPath,[ValidateSet('Unspecified','UTC')][string]$SrumTimeBasis='Unspecified',[string]$InputSnapshot,[string]$BeforePath,[string]$AfterPath,[string]$ProbeHost,[ValidateRange(1,65535)][int]$ProbePort=443,
         [ValidateRange(1,240)][int]$Seconds=2,[string]$RecordId,[string]$ScriptPath,
@@ -80,10 +81,18 @@ function Get-WIInspectorResult {
     $coverage=New-Object 'System.Collections.Generic.List[object]'
     $records=@();$relations=@();$projects=@();$groups=@();$repetitions=@();$terminals=@();$serviceRestarts=@();$network=@();$comparison=$null;$inspection=$null;$resources=$null
     $scopeText=$View+'|'+$Profile+'|'+$Query+'|'+$Port+'|'+(($ProjectRoots | Sort-Object)-join '|')
+    if ($Sources.Count) {
+        if ($View -notin @('Scan', 'Inspect') -or $InputSnapshot -or ($View -eq 'Inspect' -and -not $RecordId)) {
+            throw 'Source selection is available for current discovery and exact-record inspection.'
+        }
+        $Sources = @($Sources | ForEach-Object { $_.ToLowerInvariant() } | Sort-Object -Unique)
+        $scopeText += '|Sources=' + ($Sources -join ',')
+    }
     if($View -eq 'History'){$scopeText+='|'+$range.StartUtc.ToString('o')+'|'+$range.EndUtc.ToString('o')}
     $scopeId=Get-WIHash -Text $scopeText
     $queryInfo=[pscustomobject]@{view=$View;profile=$Profile;filterApplied=[bool]$Query;scopeId=$scopeId;startUtc=$range.StartUtc.ToString('o');endUtc=$range.EndUtc.ToString('o');window=$range.Window;windowBasis=$range.Basis;maxEvents=$MaxEvents;maxSeconds=if($Profile -in @('Full','Deep')){180}else{60};projectRootCount=$ProjectRoots.Count;onlineProbeRequested=[bool]$ProbeHost}
     if($range.Gap -and $View -eq 'History') {$coverage.Add([pscustomobject]@{Source='RequestedTimeWindow';Status='Partial';Count=0;Reason=$range.Gap;Message=$range.Basis})}
+    if ($Sources.Count) { $queryInfo | Add-Member -NotePropertyName sources -NotePropertyValue @($Sources | Sort-Object -Unique) }
     $snapshot=$null
     if($InputSnapshot) {
         $snapshot=ConvertTo-WISnapshot -InputObject (Read-WIJsonDocument -Path $InputSnapshot)
@@ -91,6 +100,14 @@ function Get-WIInspectorResult {
         $hostInfo.bootId=Get-WIProperty $snapshot BootId $null
         $hostInfo.bootGap='Imported observation; current host is not the evidence source.'
         $sourceQuery=Get-WIProperty $snapshot Query (Get-WIProperty $snapshot Scope $null)
+        if ($null -eq $sourceQuery) { $sourceQuery = Get-WIProperty $snapshot Scope $null }
+        $sourceScope = Get-WIComparisonScopeKey -Scope $sourceQuery
+        if ($sourceScope) {
+            $sourceScopeId = Get-WIHash -Text $sourceScope
+            $queryInfo | Add-Member -NotePropertyName sourceScopeId -NotePropertyValue $sourceScopeId
+            $scopeText += '|ImportedScope=' + $sourceScopeId
+            $queryInfo.scopeId = Get-WIHash -Text $scopeText
+        }
         $queryInfo | Add-Member -NotePropertyName sourceCollectedAt -NotePropertyValue (Get-WIProperty $snapshot CollectedAt $null) -Force
         $queryInfo | Add-Member -NotePropertyName dataSource -NotePropertyValue 'ImportedSnapshot' -Force
         if($View -eq 'History' -and $null -eq $StartUtc -and $null -eq $EndUtc -and $Window -eq 'Last30Minutes'){
@@ -106,6 +123,7 @@ function Get-WIInspectorResult {
                 $coverage.Add([pscustomobject]@{Source='ImportedQuery';Status='Partial';Count=0;Reason='OriginalQueryUnavailable';Message='The original historical query boundaries were not included; observed record bounds do not establish retention coverage.'})
             }
         }
+        if (-not $sourceScope) { $queryInfo.scopeId = $null }
         $records=@($snapshot.Records)
         if(Get-WIProperty $snapshot WasRedacted $false){
             foreach($record in $records){foreach($field in @('CommandLine','ParentCommandLine','Arguments','CommandPattern')){$value=Get-WIProperty $record $field $null;if($value -is [string] -and $value -match '^\[(OMITTED|REDACTED|UNAVAILABLE)'){$record | Add-Member -NotePropertyName $field -NotePropertyValue $null -Force}}}
@@ -114,7 +132,7 @@ function Get-WIInspectorResult {
         foreach($row in @(Get-WIProperty $snapshot Coverage @())){$coverage.Add($row)}
     }
     elseif($View -in @('Scan','Dashboard','Search','Projects','Port') -or ($View -eq 'Inspect' -and $RecordId)) {
-        $sourceList=@();if($View -eq 'Port'){$sourceList=@('Processes','Services','TCP','UDP')}
+        $sourceList=@($Sources);if($View -eq 'Port'){$sourceList=@('Processes','Services','TCP','UDP')}
         if ($View -eq 'Projects') { $sourceList = @('Processes') }
         $snapshot=Get-WISnapshot -Sources $sourceList -TaskDetailQuery $Query -TaskRecordId $RecordId -MaxRecords $(if($Profile -in @('Full','Deep')){50000}else{15000}) -MaxSeconds $queryInfo.maxSeconds
         $records=@($snapshot.Records)
@@ -224,10 +242,16 @@ function Get-WIInspectorResult {
         }
     }
     if($records.Count -gt 0 -and $View -notin @('Readiness','Compare','Resources','Network')) {
+        $evidenceByTarget = @{}
+        foreach ($item in $evidence) {
+            $key = $item.targetKey
+            if (-not $evidenceByTarget.ContainsKey($key)) { $evidenceByTarget[$key] = [Collections.Generic.List[object]]::new() }
+            $evidenceByTarget[$key].Add($item)
+        }
         foreach($diagnostic in @(Get-WIDiagnostics -Snapshot ([pscustomobject]@{Records=$records;Coverage=@()}))) {
             $target=[string](Get-WIProperty $diagnostic RecordId 'Host');if(-not $target){$target='Host'}
-            $sourceEvidence=@($evidence | Where-Object {$_.targetKey -eq $target})
-            $findings.Add((ConvertTo-WIFinding -RuleId ('Inspector.'+$diagnostic.Code) -TargetKey $target -Title $diagnostic.Title -Summary $diagnostic.Detail -Evidence $sourceEvidence -Status Finding -Severity $(if($diagnostic.Severity -eq 'Warning'){'Low'}else{'Informational'}) -Confidence Medium))
+            $sourceEvidence=if($evidenceByTarget.ContainsKey($target)){ $evidenceByTarget[$target].ToArray() }
+            $findings.Add((ConvertTo-WIFinding -RuleId ('Inspector.'+$diagnostic.Code) -TargetKey $target -Title $diagnostic.Title -Summary $diagnostic.Detail -Evidence @($sourceEvidence) -Status Finding -Severity $(if($diagnostic.Severity -eq 'Warning'){'Low'}else{'Informational'}) -Confidence Medium))
         }
     }
     foreach($repeat in $repetitions) {

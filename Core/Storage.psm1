@@ -18,6 +18,8 @@ function Write-LsdrJsonAtomic {
         Target file path.
     .PARAMETER Depth
         JSON serialization depth.
+    .PARAMETER MaxBytes
+        Optional byte limit for the encoded JSON, including its UTF-8 preamble.
     #>
     [CmdletBinding()]
     param(
@@ -29,7 +31,10 @@ function Write-LsdrJsonAtomic {
         [string]$Path,
 
         [ValidateRange(1, 50)]
-        [int]$Depth = 20
+        [int]$Depth = 20,
+
+        [ValidateRange(0, 2147483647)]
+        [int]$MaxBytes = 0
     )
 
     $directory = Split-Path $Path -Parent
@@ -47,10 +52,14 @@ function Write-LsdrJsonAtomic {
         ConvertTo-Json -InputObject $InputObject -Depth $Depth
     }
 
+    $encoding = [Text.Encoding]::UTF8
+    if ($MaxBytes -gt 0 -and ([long]$encoding.GetByteCount($json) + $encoding.GetPreamble().Length) -gt $MaxBytes) {
+        throw 'Encoded JSON exceeds the configured byte limit.'
+    }
     # Write to temp file in same directory, then rename
     $tempFile = Join-Path $directory "tmp-$([guid]::NewGuid().ToString('N')).json"
     try {
-        [System.IO.File]::WriteAllText($tempFile, $json, [System.Text.Encoding]::UTF8)
+        [System.IO.File]::WriteAllText($tempFile, $json, $encoding)
         # Atomic rename (overwrites existing)
         if (Test-Path -LiteralPath $Path) {
             Remove-Item -LiteralPath $Path -Force

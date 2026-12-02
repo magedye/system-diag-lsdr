@@ -64,7 +64,7 @@ function ConvertTo-WIResult {
         [object[]]$Coverage=@(),[object[]]$Findings=@(),[object[]]$Metrics=@(),[object[]]$Evidence=@(),[object]$Query=$null,
         [object]$HostInfo=$null,[string]$RunId=([guid]::NewGuid().ToString()),[string]$ExecutionId=([guid]::NewGuid().ToString()),
         [datetime]$StartedAtUtc=([datetime]::UtcNow),[object[]]$Errors=@())
-    $gaps=New-Object 'System.Collections.Generic.List[object]'
+    $gaps=[Collections.Generic.List[object]]::new()
     foreach($row in $Coverage) {
         if ((Get-WIProperty $row Status 'Unavailable') -ne 'Complete') {
             $gaps.Add([pscustomobject]@{Source=(Get-WIProperty $row Source 'Unknown');Reason=(Get-WIProperty $row Reason 'CoverageLimited');Status=(Get-WIProperty $row Status 'Unavailable');Detail=(Get-WIProperty $row Message '');Impact='Absence of records cannot establish absence of activity.'})
@@ -95,7 +95,7 @@ function ConvertTo-WIResult {
 
 function Test-WINestedContract {
     param([AllowNull()][object]$Item,[ValidateSet('Metric','Evidence')][string]$Kind)
-    $issues=New-Object 'System.Collections.Generic.List[string]'
+    $issues=[Collections.Generic.List[string]]::new()
     if($null -eq $Item -or $Item -is [string] -or $Item -is [ValueType] -or $Item -is [System.Array]){return @($Kind+' must be an object.')}
     $required=if($Kind -eq 'Metric'){@('metricId','name','value','unit','aggregation','targetKey','dataQuality')}else{@('evidenceType','source','targetKey','label','summary','sensitivity')}
     $allowed=if($Kind -eq 'Metric'){@('metricId','name','value','unit','aggregation','targetKey','dataQuality','sampleStartUtc','sampleEndUtc','referenceRange','sensitivity','extensions')}else{@('evidenceType','source','targetKey','label','summary','sensitivity','observedAtUtc','sampleStartUtc','sampleEndUtc','value','unit','sourceEventId','sourceIdentifier','extensions')}
@@ -124,7 +124,7 @@ function Test-WINestedContract {
 function Test-WIResult {
     [CmdletBinding()]
     param([Parameter(Mandatory)][AllowNull()][object]$Result)
-    $errors=New-Object 'System.Collections.Generic.List[string]'
+    $errors=[Collections.Generic.List[string]]::new()
     $base=Test-LsdrExecutionResult -Result $Result
     foreach($errorText in $base.Errors) {$errors.Add([string]$errorText)}
     if (-not $base.IsValid) {return [pscustomobject]@{IsValid=$false;Errors=$errors.ToArray()}}

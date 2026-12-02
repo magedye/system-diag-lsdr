@@ -56,33 +56,90 @@ function Select-WIHistoryParameters {
     return $parameters
 }
 function Show-WISystemDiscovery {
-    param([string]$DataPath,[object]$InitialResult=$null)
-    $result=$InitialResult
-    if(-not $result){$result=Invoke-WIQuery -Parameters @{View='Scan'} -DataPath $DataPath}
-    while($true){
-        Show-WIResultSummary $result
+    param([string]$DataPath)
+
+    $options = @{
+        '1' = @{ Title = 'Processes'; Sources = @('Processes'); Kinds = @('Process') }
+        '2' = @{ Title = 'Terminal source evidence'; Sources = @('Processes'); Kinds = @() }
+        '3' = @{ Title = 'Startup entries'; Sources = @('Startup'); Kinds = @('Startup') }
+        '4' = @{ Title = 'Scheduled tasks'; Sources = @('ScheduledTasks'); Kinds = @('Task') }
+        '5' = @{ Title = 'Services'; Sources = @('Services'); Kinds = @('Service') }
+        '6' = @{ Title = 'Installed applications'; Sources = @('Applications'); Kinds = @('Application') }
+        '7' = @{ Title = 'TCP and UDP endpoints'; Sources = @('Processes', 'TCP', 'UDP'); Kinds = @('TCP', 'UDP') }
+        '8' = @{ Title = 'DNS and DoH'; Sources = @('DNS', 'DoH'); Kinds = @('DNS', 'DoH') }
+    }
+    $results = @{}
+    $result = $null
+    $lastRequest = $null
+    $cacheKey = $null
+    while ($true) {
+        if ($result) { Show-WIResultSummary $result }
         Write-Information -InformationAction Continue -MessageData '1 Processes  2 Terminals  3 Startup  4 Scheduled tasks  5 Services'
-        Write-Information -InformationAction Continue -MessageData '6 Installed applications  7 Ports  8 DNS  9 Search  I Inspect command/script'
-        Write-Information -InformationAction Continue -MessageData 'C Coverage  F Findings  E Export  R Refresh  0 Back'
-        $choice=Read-Host 'Discovery'
-        if(-not $choice -or $choice -eq '0'){return $result}
-        $rows=@(Get-WIProperty $result.extensions.inspector.data records @())
-        $kinds=@(switch($choice){'1'{@('Process')};'3'{@('Startup')};'4'{@('Task')};'5'{@('Service')};'6'{@('Application')};'7'{@('TCP','UDP')};'8'{@('DNS','DoH')};default{@()}})
-        if($kinds.Count){Show-WIObjectRows -Rows @($rows | Where-Object {$_.Kind -in $kinds}) -Title $choice;continue}
-        switch($choice.ToUpperInvariant()){
-            '2'{Show-WIObjectRows -Rows @($result.extensions.inspector.data.terminals) -Title 'Terminal source evidence'}
-            '9'{$filter=Read-Host 'Literal search';if($filter){$needle=$filter;$filtered=@($rows | Where-Object {($_ | ConvertTo-Json -Depth 12 -Compress).IndexOf($needle,[StringComparison]::OrdinalIgnoreCase) -ge 0});Show-WIObjectRows -Rows $filtered -Title 'Search in the current observation'}}
-            'I'{
-                $id=Read-Host 'Exact record Id (blank to select a local script path)'
-                $parameters=@{View='Inspect'}
-                if($id){$parameters.RecordId=$id}else{$parameters.ScriptPath=Read-Host 'Local script path, read as text only'}
-                if($id -or $parameters.ScriptPath){$inspection=Invoke-WIQuery -Parameters $parameters -DataPath $DataPath;Show-WIResultSummary $inspection;Show-WIObjectRows -Rows @($inspection.extensions.inspector.data.inspection) -Title 'Sanitized command inspection'}
+        Write-Information -InformationAction Continue -MessageData '6 Installed applications  7 Ports  8 DNS  9 Search all sources  S Filter observation  I Inspect command/script'
+        Write-Information -InformationAction Continue -MessageData 'C Coverage  F Findings  E Export  R Refresh active observation  0 Back'
+        $choice = Read-Host 'Discovery'
+        if (-not $choice -or $choice -eq '0') { return $result }
+
+        if ($options.ContainsKey($choice)) {
+            $selection = $options[$choice]
+            $lastRequest = @{ View = 'Scan'; Sources = $selection.Sources }
+            $cacheKey = $selection.Sources -join ','
+            if (-not $results.ContainsKey($cacheKey)) {
+                $results[$cacheKey] = Invoke-WIQuery -Parameters $lastRequest -DataPath $DataPath
             }
-            'C'{Show-WIObjectRows -Rows @($result.extensions.inspector.coverage) -Title 'Coverage'}
-            'F'{Show-WIObjectRows -Rows @($result.findings) -Title 'Diagnostics'}
-            'E'{Save-WIConsoleResult $result}
-            'R'{$result=Invoke-WIQuery -Parameters @{View='Scan'} -DataPath $DataPath}
+            $result = $results[$cacheKey]
+            Show-WIResultSummary $result
+            $data = $result.extensions.inspector.data
+            $visible = if ($choice -eq '2') { Get-WIProperty $data terminals @() } else { $data.records | Where-Object Kind -in $selection.Kinds }
+            Show-WIObjectRows -Rows @($visible) -Title $selection.Title
+            continue
         }
+
+        switch ($choice.ToUpperInvariant()) {
+            '9' {
+                $filter = Read-Host 'Literal search across discovery sources'
+                if (-not $filter) { continue }
+                $lastRequest = @{ View = 'Search'; Query = $filter }
+                $cacheKey = $null
+                $result = Invoke-WIQuery -Parameters $lastRequest -DataPath $DataPath
+                Show-WIObjectRows -Rows @($result.extensions.inspector.data.records) -Title 'Search across discovery sources'
+            }
+            'S' {
+                if (-not $result) { continue }
+                $filter = Read-Host 'Literal filter of the current observation'
+                if (-not $filter) { continue }
+                Import-Module (Join-Path $PSScriptRoot 'InspectorInventory.psm1') -DisableNameChecking
+                $filtered = Find-WIRecords -Snapshot ([pscustomobject]@{ Records = $result.extensions.inspector.data.records }) -Query $filter
+                Show-WIObjectRows -Rows @($filtered) -Title 'Filter the current observation'
+            }
+            'I' {
+                $id = Read-Host 'Exact record Id (blank to select a local script path)'
+                $parameters = @{ View = 'Inspect' }
+                if ($id) {
+                    $parameters.RecordId = $id
+                    if ($result -and $lastRequest.ContainsKey('Sources') -and $id -cin @($result.extensions.inspector.data.records | ForEach-Object { Get-WIProperty $_ Id '' })) {
+                        $parameters.Sources = $lastRequest.Sources
+                    }
+                }
+                else { $parameters.ScriptPath = Read-Host 'Local script path, read as text only' }
+                if ($id -or $parameters['ScriptPath']) {
+                    $inspection = Invoke-WIQuery -Parameters $parameters -DataPath $DataPath
+                    Show-WIResultSummary $inspection
+                    $details = Get-WIProperty $inspection.extensions.inspector.data inspection $null
+                    if ($details) { Show-WIObjectRows -Rows @($details) -Title 'Sanitized command inspection' }
+                }
+            }
+            'C' { if ($result) { Show-WIObjectRows -Rows @($result.extensions.inspector.coverage) -Title 'Coverage' } }
+            'F' { if ($result) { Show-WIObjectRows -Rows @($result.findings) -Title 'Diagnostics' } }
+            'E' { if ($result) { Save-WIConsoleResult $result } }
+            'R' {
+                if ($lastRequest) {
+                    $result = Invoke-WIQuery -Parameters $lastRequest -DataPath $DataPath
+                    if ($cacheKey) { $results[$cacheKey] = $result }
+                }
+            }
+        }
+        if (-not $result) { Write-Information -InformationAction Continue -MessageData 'Select a discovery source to collect an observation.' }
     }
 }
 function Show-WIHistoryConsole {
@@ -136,7 +193,7 @@ function Show-WIConsole {
                     Write-Information -InformationAction Continue -MessageData 'Resource rates require an explicit sample in section 05; absence from the tray is not a threat verdict.'
                     Show-WIObjectRows -Rows @($lastResult.findings) -Title 'Review items'
                 }
-                '2'{$lastResult=Show-WISystemDiscovery -DataPath $DataPath}
+                '2'{$discovery=Show-WISystemDiscovery -DataPath $DataPath;if($discovery){$lastResult=$discovery}}
                 '3'{$lastResult=Show-WIHistoryConsole -DataPath $DataPath}
                 '4'{
                     $roots=Read-Host 'Optional project roots separated by semicolons (blank = observed local launch paths)'
