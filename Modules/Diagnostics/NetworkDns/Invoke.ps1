@@ -48,7 +48,8 @@ try {
         $warnings.Add([PSCustomObject]@{ code = 'AdapterClassInfoUnavailable'; message = "Could not enumerate Win32_NetworkAdapter for classification: $($_.Exception.Message)" })
     }
 
-    $virtualNamePattern = 'Virtual|VPN|Hyper-V|VMware|VirtualBox|TAP-Windows|TAP Adapter|Loopback|WSL|Tunnel|Teredo|ISATAP|Bluetooth'
+    $ProgressPreference = 'SilentlyContinue'
+    $virtualNamePattern = 'Virtual|VPN|Hyper-V|VMware|VirtualBox|TAP-Windows|TAP Adapter|OpenVPN|DCO|Wintun|WireGuard|Tailscale|ZeroTier|CloudflareWARP|WARP|Loopback|WSL|Tunnel|Teredo|ISATAP|Bluetooth|WAN Miniport'
 
     $activeCount = 0
     $relevantCount = 0
@@ -106,6 +107,16 @@ try {
 
     $metrics.Add([PSCustomObject]@{ metricId = 'network.activeAdapters.count'; name = 'Active IP Adapters'; value = $activeCount; unit = 'Count'; aggregation = 'Count'; targetKey = 'Host'; dataQuality = 'Complete'; sampleStartUtc = $null; sampleEndUtc = $null; referenceRange = $null; sensitivity = 'Low' })
     $metrics.Add([PSCustomObject]@{ metricId = 'network.relevantAdapters.count'; name = 'Physical Connected Adapters'; value = $relevantCount; unit = 'Count'; aggregation = 'Count'; targetKey = 'Host'; dataQuality = 'Complete'; sampleStartUtc = $null; sampleEndUtc = $null; referenceRange = $null; sensitivity = 'Low' })
+
+    if (Get-Command -Name Get-NetRoute -ErrorAction SilentlyContinue) {
+        try {
+            $defaultRoutes = @(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -PolicyStore ActiveStore -ErrorAction Stop)
+            $metrics.Add([PSCustomObject]@{ metricId = 'network.defaultRoutes.count'; name = 'Active IPv4 Default Routes'; value = $defaultRoutes.Count; unit = 'Count'; aggregation = 'Count'; targetKey = 'Host'; dataQuality = 'Complete'; sampleStartUtc = $null; sampleEndUtc = $null; referenceRange = $null; sensitivity = 'Low' })
+        }
+        catch {
+            $warnings.Add([PSCustomObject]@{ code = 'DefaultRoutesUnavailable'; message = "Could not query active default IPv4 routes: $($_.Exception.Message)" })
+        }
+    }
 
     if ($relevantCount -eq 0) {
         $findings.Add([PSCustomObject]@{

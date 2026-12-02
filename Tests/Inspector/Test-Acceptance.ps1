@@ -132,9 +132,51 @@ try {
     Assert-WI -Condition ($secretResult.extensions.inspector.redaction.warnings.Count -gt 0 -and $secretResult.extensions.inspector.redaction.rawContentOmitted) -Message 'Acceptance redaction: the output carries mandatory redaction metadata and non-exhaustive-detection warning.'
     $null=Save-WIAcceptanceResult -Name opaque-redaction -Result $secretResult
 
+    # CUA Driver: service failure/SCM termination events stay descriptive without claiming driver health or triggering auto-restart.
+    $cuaSvc=[pscustomobject]@{IsSynthetic=$true;Kind='Service';Id='Service:CUADriverSvc';Name='CUADriverSvc';ServiceName='CUADriverSvc';DisplayName='CUA Driver Service';StartMode='Manual';State='Stopped';ProcessId=0;CommandLine='"C:\Program Files\CUA\cuadriver.exe"';ExecutablePath='C:\Program Files\CUA\cuadriver.exe';Path='C:\Program Files\CUA\cuadriver.exe';ExecutableExists=$false;Source='Win32_Service';ObservedAt='2026-12-02T10:10:00Z'}
+    $cuaScm=[pscustomobject]@{IsSynthetic=$true;Kind='ServiceEvent';Id='Event:cua-7031';Name='CUADriverSvc';ServiceName='CUADriverSvc';ServiceDisplayName='CUA Driver Service';Source='Service Control Manager';Channel='System';SourceEventId=7031;SourceRecordId='9001';State='UnexpectedTerminationRecorded';ObservedAt='2026-12-02T10:05:00Z';ComputerName='SYNTHETIC-ACCEPTANCE';BootId='synthetic-boot'}
+    $cuaFile=Write-WIAcceptanceSnapshot -Name cua-driver -Records @($cuaSvc,$cuaScm)
+    $cuaResult=Get-WIInspectorResult -View Scan -InputSnapshot $cuaFile
+    Assert-WI -Condition ((Test-WIResult -Result $cuaResult).IsValid -and $cuaResult.extensions.inspector.data.records.Count -eq 2 -and @($cuaResult.findings | Where-Object { $_.ruleId -match 'AutoFix|ServiceRestart' }).Count -eq 0) -Message 'Acceptance CUA Driver: stopped service and SCM termination events are surfaced without auto-remediation or fabricated driver health.'
+    $null=Save-WIAcceptanceResult -Name cua-driver -Result $cuaResult
+
+    # Cloudflare WARP: virtual/tunnel adapter + DoH + unavailable per-process live bytes stay distinct from verified physical traffic attribution.
+    $warpProc=ConvertTo-WIAcceptanceStart -Number 610 -Parent 1 -Time '2026-12-02T10:00:00Z' -Name 'Cloudflare WARP.exe' -Path 'C:\Program Files\Cloudflare\Cloudflare WARP\Cloudflare WARP.exe' -Command '"C:\Program Files\Cloudflare\Cloudflare WARP\Cloudflare WARP.exe"'
+    $warpAdapter=[pscustomobject]@{IsSynthetic=$true;Kind='NetworkAdapter';Id='adapter|warp-tun';Name='CloudflareWARP';Source='Network.Adapters';ObservedAt='2026-12-02T10:10:00Z';State='Up';Classification='VirtualOrTunnel';Virtual=$true;InterfaceIndex=24;Description='Cloudflare WARP Virtual Adapter'}
+    $warpCounters=[pscustomobject]@{IsSynthetic=$true;Kind='InterfaceCounters';Id='interface-counters|CloudflareWARP';Name='CloudflareWARP';Source='Network.InterfaceCounters';ObservedAt='2026-12-02T10:10:00Z';State='Observed';SentBytes='1048576';ReceivedBytes='2097152';MeasurementScope='CumulativeAdapterCounters';Limitation='Counters are cumulative for this adapter. Do not sum adapters or attribute their bytes to a process, connection, or destination.'}
+    $warpCap=[pscustomobject]@{IsSynthetic=$true;Kind='NetworkTelemetryCapability';Id='telemetry|network-live-per-process';Name='Live per-process network byte measurement';Source='Network.LivePerProcessBytes';ObservedAt='2026-12-02T10:10:00Z';State='Unavailable';Supported=$false;Reason='ReliablePerProcessMeasurementUnavailable'}
+    $warpFile=Write-WIAcceptanceSnapshot -Name cloudflare-warp -Records @($warpProc,$warpAdapter,$warpCounters,$warpCap)
+    $warpResult=Get-WIInspectorResult -View Scan -InputSnapshot $warpFile
+    $warpCapOut=@($warpResult.extensions.inspector.data.records | Where-Object { $_.Kind -eq 'NetworkTelemetryCapability' })[0]
+    Assert-WI -Condition ((Test-WIResult -Result $warpResult).IsValid -and -not $warpCapOut.Supported -and $warpCapOut.State -eq 'Unavailable' -and $warpResult.extensions.inspector.data.projectPorts.Count -eq 0) -Message 'Acceptance WARP: virtual tunnel counters never fabricate per-process WARP traffic attribution.'
+    $null=Save-WIAcceptanceResult -Name cloudflare-warp -Result $warpResult
+
+    # Project & port awareness: explicit flags, shared runtime child, and chronological TCP port attribution.
+    $projSampleDir=Join-Path $acceptanceDirectory 'demo-project'
+    $null=New-Item -ItemType Directory -Path $projSampleDir
+    '{}' | Set-Content -LiteralPath (Join-Path $projSampleDir 'package.json') -Encoding UTF8
+    'print("fixture")' | Set-Content -LiteralPath (Join-Path $projSampleDir 'app.py') -Encoding UTF8
+    $projAppPath=Join-Path $projSampleDir 'app.py'
+    $projWorker=[pscustomobject]@{IsSynthetic=$true;Kind='Process';Id='synthetic-live-710';Name='python.exe';Path='C:\Python\python.exe';ExecutablePath='C:\Python\python.exe';CommandLine=('python.exe -u "'+$projAppPath+'"');Source='Win32_Process';State='Observed';ObservedAt='2026-12-02T10:10:00Z';CreationDate='2026-12-02T10:00:00Z';ProcessId=710;ParentProcessId=1;WorkingSetBytes=4096;ComputerName='SYNTHETIC-ACCEPTANCE';BootId='synthetic-boot'}
+    $projTcp=[pscustomobject]@{IsSynthetic=$true;Kind='TCP';Id='TCP:127.0.0.1:8787:0.0.0.0:0:710:Listen';Name='TCP 8787';LocalAddress='127.0.0.1';LocalPort=8787;RemoteAddress='0.0.0.0';RemotePort=0;OwningProcess=710;State='Listen';ObservedAt='2026-12-02T10:10:00Z';CreationTime='2026-12-02T10:00:05Z';Source='Get-NetTCPConnection'}
+    $projFile=Write-WIAcceptanceSnapshot -Name project-ports -Records @($projWorker,$projTcp)
+    $projResult=Get-WIInspectorResult -View Projects -ProjectRoots @($projSampleDir) -InputSnapshot $projFile
+    $projPortRows=@($projResult.extensions.inspector.data.projectPorts)
+    Assert-WI -Condition ((Test-WIResult -Result $projResult).IsValid -and $projPortRows.Count -eq 1 -and $projPortRows[0].LocalPort -eq 8787 -and $projPortRows[0].ProjectRoot -eq $projSampleDir -and $projPortRows[0].Confidence -eq 'Confirmed') -Message 'Acceptance Project Ports: shared runtime python -u maps local script and listening port back to project root.'
+    $null=Save-WIAcceptanceResult -Name project-ports -Result $projResult
+
+    # Historical timeline: Boot, Application fault, Task, SCM, and Network events compose without ungrounded causal claims.
+    $histBoot=[pscustomobject]@{IsSynthetic=$true;Kind='BootEvent';Id='Event:boot-41';Name='Microsoft-Windows-Kernel-Power (UnexpectedPowerLossRecorded)';Source='Microsoft-Windows-Kernel-Power';Channel='System';SourceEventId=41;SourceRecordId='501';State='UnexpectedPowerLossRecorded';ObservedAt='2026-12-02T09:55:00Z';ComputerName='SYNTHETIC-ACCEPTANCE';BootId='synthetic-boot'}
+    $histApp=[pscustomobject]@{IsSynthetic=$true;Kind='ApplicationEvent';Id='Event:app-1000';Name='worker.exe';Path='C:\App\worker.exe';Source='Application Error';Channel='Application';SourceEventId=1000;SourceRecordId='502';State='ApplicationFaultRecorded';ObservedAt='2026-12-02T10:02:00Z';ComputerName='SYNTHETIC-ACCEPTANCE';BootId='synthetic-boot'}
+    $histTask=[pscustomobject]@{IsSynthetic=$true;Kind='TaskEvent';Id='Event:task-201';Name='\NightlyJob';TaskName='\NightlyJob';ResultCode='0';Source='Microsoft-Windows-TaskScheduler';Channel='Microsoft-Windows-TaskScheduler/Operational';SourceEventId=201;SourceRecordId='503';State='ActionCompleted';ObservedAt='2026-12-02T10:03:00Z';ComputerName='SYNTHETIC-ACCEPTANCE';BootId='synthetic-boot'}
+    $histFile=Write-WIAcceptanceSnapshot -Name historical-timeline -Records @($histBoot,$histApp,$histTask)
+    $histResult=Get-WIInspectorResult -View History -InputSnapshot $histFile @acceptanceWindow
+    Assert-WI -Condition ((Test-WIResult -Result $histResult).IsValid -and $histResult.extensions.inspector.data.records.Count -eq 3 -and $histResult.extensions.inspector.data.repetitions.Count -eq 0) -Message 'Acceptance Timeline: Boot, Application, and Task historical events survive import intact cleanly.'
+    $null=Save-WIAcceptanceResult -Name historical-timeline -Result $histResult
+
     $artifacts=@(Get-ChildItem -LiteralPath $acceptanceDirectory -Filter '*-result.json' -File)
     $invalid=@($artifacts | Where-Object {-not (Test-WIResult -Result (Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json)).IsValid})
-    Assert-WI -Condition ($artifacts.Count -eq 8 -and $invalid.Count -eq 0) -Message 'Acceptance automation: eight saved synthetic result artifacts round-trip through the common contract.'
+    Assert-WI -Condition ($artifacts.Count -eq 12 -and $invalid.Count -eq 0) -Message 'Acceptance automation: twelve saved synthetic result artifacts round-trip through the common contract.'
 } finally {
     if (Test-Path -LiteralPath $acceptanceDirectory) {Remove-Item -LiteralPath $acceptanceDirectory -Recurse -Force}
 }

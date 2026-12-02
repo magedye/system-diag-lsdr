@@ -14,3 +14,12 @@
 - Report sanitization and evidence lookup reuse prevalidated field rules and indexed evidence without dropping source rows.
 - Snapshot analysis carries the original collection scope and refuses comparability when imported scope is missing.
 - Investigation and remediation have separate readiness determinations. See the candidate qualification record for measurements, application-specific evidence and signing status.
+
+## RC3 qualification changes
+
+- Resolved Quick Scan and Dashboard performance bottlenecks through focused CIM queries, direct `.NET` registry key reads, shared path/directory memoization, pre-indexed historical tree correlation, compiled regex redaction, and referenced-ID evidence reuse.
+- Expanded project awareness (`-Mode Projects`) with safe CLI directory flags (`-C`, `--dir`, `--prefix`, `--app-dir`, `--manifest-path`), leading-flag interpreter entry-script scanning, project-local runtime hints, process-family enrichment, working-directory provenance, and chronology-checked project-to-port attribution.
+- Expanded native Windows network investigation (`-Mode Network` and `LSDR.DIAG.NetworkDns`) using `Get-NetTCPConnection`, `Get-NetUDPEndpoint`, `Get-NetAdapterStatistics`, `Get-NetIPConfiguration`, `Get-NetRoute`, `Get-DnsClientServerAddress`, `Get-DnsClientCache` (hint-only), `Win32_NetworkAdapter` physical/tunnel classification, and readable network event channels alongside qualified offline SRUM support (`-Mode Srum`).
+- Added explicit live per-process network byte capability evaluation (`Network.LivePerProcessBytes = Unavailable`) documenting evaluated Windows ETW/API/privilege constraints without inferring per-process byte totals from socket snapshots or interface counters.
+- Expanded historical timeline investigation with extended boot/power (`System`) and application crash/hang (`Application`) log parsing, bounded live `MainWindowObservation` for terminal handles (keeping historical visibility explicitly `Unknown`), and PowerShell 7 `AllSigned` readiness fallback when `Security.types.ps1xml` is rejected.
+- Removed `NetUsageMonitor` as a required dependency or acceptance target while preserving qualified remediation gating (`LSDR.REM.ClearWindowsUpdateDownloadCache` remains disabled).

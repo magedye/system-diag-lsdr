@@ -4,8 +4,7 @@ Import-Module (Join-Path $PSScriptRoot 'Security.psm1') -ErrorAction Stop
 $script:WIRoot=Split-Path $PSScriptRoot -Parent
 $script:WIConfig=$null
 function Get-WIProperty {
-    [CmdletBinding()]
-    param([AllowNull()]$Object, [Parameter(Mandatory=$true)][string]$Name, [AllowNull()]$Default = $null)
+    param([AllowNull()]$Object, [Parameter(Mandatory = $true)][string]$Name, [AllowNull()]$Default = $null)
     if ($null -eq $Object) { return $Default }
     if ($Object -is [System.Collections.IDictionary]) {
         if ($Object.Contains($Name)) { return $Object[$Name] }
@@ -43,13 +42,13 @@ function Get-WIHash {
 
 function Resolve-WICommand {
     [CmdletBinding()]
-    param([AllowNull()][AllowEmptyString()][string]$CommandLine, [AllowNull()][string]$WorkingDirectory)
-    $result = [ordered]@{ Executable=$null; Arguments=''; Exists=$null; Resolution='Unknown' }
-    if ([string]::IsNullOrWhiteSpace($CommandLine)) { $result.Resolution='Empty'; return [pscustomobject]$result }
+    param([AllowNull()][AllowEmptyString()][string]$CommandLine, [AllowNull()][string]$WorkingDirectory, [AllowNull()][hashtable]$PathCache = $null)
+    $result = [ordered]@{ Executable = $null; Arguments = ''; Exists = $null; Resolution = 'Unknown' }
+    if ([string]::IsNullOrWhiteSpace($CommandLine)) { $result.Resolution = 'Empty'; return [pscustomobject]$result }
     $command = [Environment]::ExpandEnvironmentVariables($CommandLine.Trim())
     if ($command.StartsWith('"')) {
         $match = [regex]::Match($command, '^"(?<exe>[^"]+)"\s*(?<args>.*)$', [Text.RegularExpressions.RegexOptions]::Singleline)
-        if (-not $match.Success) { $result.Resolution='Malformed'; return [pscustomobject]$result }
+        if (-not $match.Success) { $result.Resolution = 'Malformed'; return [pscustomobject]$result }
         $executable = $match.Groups['exe'].Value
         $result.Arguments = $match.Groups['args'].Value
     } else {
@@ -60,7 +59,7 @@ function Resolve-WICommand {
         # Windows permits ambiguous unquoted paths with spaces. Do not guess their target.
         if ($command -match '^(?:[A-Za-z]:\\|\\\\)' -and $command -match '\s' -and
             $executable -notmatch '(?i)\.(exe|com|bat|cmd|ps1|vbs|js|lnk)$') {
-            $result.Resolution='AmbiguousUnquotedPath'
+            $result.Resolution = 'AmbiguousUnquotedPath'
             return [pscustomobject]$result
         }
     }
@@ -68,26 +67,35 @@ function Resolve-WICommand {
     if ($executable -match '(?i)^\\SystemRoot\\' -and $env:SystemRoot) {
         $executable = $env:SystemRoot + $executable.Substring(11)
     }
-    $result.Executable=$executable
+    $result.Executable = $executable
     if ($executable -match '%[^%]+%' -or $executable -match '^\$') { return [pscustomobject]$result }
     # Never probe UNC/device paths: inspection must not trigger remote authentication.
-    if ($executable -match '^[\\/]{2}') { $result.Resolution='RemotePathNotProbed'; return [pscustomobject]$result }
+    if ($executable -match '^[\\/]{2}') { $result.Resolution = 'RemotePathNotProbed'; return [pscustomobject]$result }
     $isAbsolute = $executable -match '^[A-Za-z]:[\\/]' -or (-not (Test-WIWindows) -and $executable.StartsWith('/'))
     if (-not $isAbsolute -and -not [string]::IsNullOrWhiteSpace($WorkingDirectory) -and
         $WorkingDirectory -notmatch '^\\\\' -and $executable -match '[\\/]') {
-        try { $executable = [IO.Path]::GetFullPath((Join-Path $WorkingDirectory $executable)); $isAbsolute=$true } catch { Write-Verbose 'The candidate path could not be resolved.' }
+        try { $executable = [IO.Path]::GetFullPath((Join-Path $WorkingDirectory $executable)); $isAbsolute = $true } catch { Write-Verbose 'The candidate path could not be resolved.' }
     }
     if ($isAbsolute) {
-        $result.Executable=$executable
+        $result.Executable = $executable
         # A Windows path is not missing just because a Linux test host cannot resolve it.
         if (-not (Test-WIWindows) -and $executable -match '^[A-Za-z]:') { return [pscustomobject]$result }
+        if ($null -ne $PathCache -and $PathCache.ContainsKey($executable)) {
+            $cached = $PathCache[$executable]
+            $result.Exists = $cached.Exists
+            $result.Resolution = $cached.Resolution
+            return [pscustomobject]$result
+        }
         try {
-            $null=Assert-WILocalReadPath -Path $executable -AllowMissing
-            $result.Exists=Test-Path -LiteralPath $executable -PathType Leaf -ErrorAction Stop
-            $result.Resolution='AbsolutePath'
-        } catch { $result.Resolution='Inaccessible' }
+            $null = Assert-WILocalReadPath -Path $executable -AllowMissing
+            $result.Exists = Test-Path -LiteralPath $executable -PathType Leaf -ErrorAction Stop
+            $result.Resolution = 'AbsolutePath'
+        } catch { $result.Resolution = 'Inaccessible' }
+        if ($null -ne $PathCache) {
+            $PathCache[$executable] = @{ Exists = $result.Exists; Resolution = $result.Resolution }
+        }
     } elseif ($executable -notmatch '[\\/]') {
-        $result.Resolution='BareCommandNotProbed'
+        $result.Resolution = 'BareCommandNotProbed'
     }
     return [pscustomobject]$result
 }

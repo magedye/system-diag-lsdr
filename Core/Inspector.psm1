@@ -67,7 +67,7 @@ function Get-WIInspectorResult {
         [string[]]$ProjectRoots=@(),[string]$Window='Last30Minutes',[Nullable[datetime]]$StartUtc=$null,[Nullable[datetime]]$EndUtc=$null,
         [string]$SrumCsvPath,[ValidateSet('Unspecified','UTC')][string]$SrumTimeBasis='Unspecified',[string]$InputSnapshot,[string]$BeforePath,[string]$AfterPath,[string]$ProbeHost,[ValidateRange(1,65535)][int]$ProbePort=443,
         [ValidateRange(1,240)][int]$Seconds=2,[string]$RecordId,[string]$ScriptPath,
-        [ValidateRange(100,10000)][int]$MaxEvents=2000,[switch]$IncludePowerShell,
+        [ValidateRange(100,10000)][int]$MaxEvents=2000,[switch]$IncludePowerShell,[switch]$IncludeExtended,
         [string]$RunId=([guid]::NewGuid().ToString()),[string]$ExecutionId=([guid]::NewGuid().ToString())
     )
     $start=[datetime]::UtcNow
@@ -79,7 +79,7 @@ function Get-WIInspectorResult {
     $hostInfo=Get-WIHostContext
     $range=Resolve-WIWindow -Window $Window -StartUtc $StartUtc -EndUtc $EndUtc -HostInfo $hostInfo
     $coverage=New-Object 'System.Collections.Generic.List[object]'
-    $records=@();$relations=@();$projects=@();$groups=@();$repetitions=@();$terminals=@();$serviceRestarts=@();$network=@();$comparison=$null;$inspection=$null;$resources=$null
+    $records=@();$relations=@();$projects=@();$projectPorts=@();$groups=@();$repetitions=@();$terminals=@();$serviceRestarts=@();$network=@();$comparison=$null;$inspection=$null;$resources=$null
     $scopeText=$View+'|'+$Profile+'|'+$Query+'|'+$Port+'|'+(($ProjectRoots | Sort-Object)-join '|')
     if ($Sources.Count) {
         if ($View -notin @('Scan', 'Inspect') -or $InputSnapshot -or ($View -eq 'Inspect' -and -not $RecordId)) {
@@ -133,28 +133,56 @@ function Get-WIInspectorResult {
     }
     elseif($View -in @('Scan','Dashboard','Search','Projects','Port') -or ($View -eq 'Inspect' -and $RecordId)) {
         $sourceList=@($Sources);if($View -eq 'Port'){$sourceList=@('Processes','Services','TCP','UDP')}
-        if ($View -eq 'Projects') { $sourceList = @('Processes') }
+        if ($View -eq 'Projects') { $sourceList = @('Processes', 'TCP', 'UDP') }
         $snapshot=Get-WISnapshot -Sources $sourceList -TaskDetailQuery $Query -TaskRecordId $RecordId -MaxRecords $(if($Profile -in @('Full','Deep')){50000}else{15000}) -MaxSeconds $queryInfo.maxSeconds
         $records=@($snapshot.Records)
         foreach($row in @($snapshot.Coverage)){$coverage.Add($row)}
+        $compNameStr = [string]$hostInfo.computerName
+        $bootIdVal = $hostInfo.bootId
         foreach($record in $records) {
-            $record | Add-Member -NotePropertyName ComputerName -NotePropertyValue $hostInfo.computerName -Force
-            $record | Add-Member -NotePropertyName BootId -NotePropertyValue $hostInfo.bootId -Force
-            if((Get-WIProperty $record Kind '') -eq 'Process') {
-                $key=Get-WIProcessKey -ProcessId ([int]$record.ProcessId) -CreationDate (Get-WIProperty $record CreationDate $null) -ComputerName $hostInfo.computerName -BootId $hostInfo.bootId
+            $record | Add-Member -NotePropertyName ComputerName -NotePropertyValue $compNameStr -Force
+            $record | Add-Member -NotePropertyName BootId -NotePropertyValue $bootIdVal -Force
+            $rProps = $record.PSObject.Properties
+            $rKind = if ($null -ne $rProps['Kind']) { [string]$rProps['Kind'].Value } else { '' }
+            if ($rKind -eq 'Process') {
+                $pId = if ($null -ne $rProps['ProcessId']) { [int]$rProps['ProcessId'].Value } else { $null }
+                $cDate = if ($null -ne $rProps['CreationDate']) { $rProps['CreationDate'].Value } else { $null }
+                $key=Get-WIProcessKey -ProcessId $pId -CreationDate $cDate -ComputerName $compNameStr -BootId $bootIdVal
                 $record | Add-Member -NotePropertyName ProcessKey -NotePropertyValue $key -Force
-                $record | Add-Member -NotePropertyName ComputerName -NotePropertyValue $hostInfo.computerName -Force
-                $record | Add-Member -NotePropertyName BootId -NotePropertyValue $hostInfo.bootId -Force
             }
         }
     }
     if($View -eq 'Readiness') {
-        foreach($row in @(Get-WITelemetryReadiness -StartUtc $range.StartUtc -EndUtc $range.EndUtc)){$coverage.Add($row)}
-        $policies=@();if(Test-WIWindows){$policies=@(Get-ExecutionPolicy -List | Select-Object Scope,ExecutionPolicy)}
+        foreach($row in @(Get-WITelemetryReadiness -StartUtc $range.StartUtc -EndUtc $range.EndUtc -IncludePowerShell:$IncludePowerShell -IncludeExtended:$IncludeExtended)){$coverage.Add($row)}
+        $policies=@()
+        if(Test-WIWindows){
+            try {
+                $policies=@(Get-ExecutionPolicy -List -ErrorAction Stop | Select-Object Scope,ExecutionPolicy)
+            } catch {
+                $errPolicy = [string]$_.Exception.Message
+                $procPol = if ($env:PSExecutionPolicyPreference) { [string]$env:PSExecutionPolicyPreference } else { 'Undefined' }
+                $cuPol = 'Undefined'; $lmPol = 'Undefined'
+                try {
+                    $cuKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('SOFTWARE\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell', $false)
+                    if ($null -ne $cuKey) { try { $v = $cuKey.GetValue('ExecutionPolicy', $null); if ($v) { $cuPol = [string]$v } } finally { $cuKey.Close() } }
+                } catch { $null = $null }
+                try {
+                    $lmKey = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SOFTWARE\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell', $false)
+                    if ($null -ne $lmKey) { try { $v = $lmKey.GetValue('ExecutionPolicy', $null); if ($v) { $lmPol = [string]$v } } finally { $lmKey.Close() } }
+                } catch { $null = $null }
+                $policies = @(
+                    [pscustomobject]@{ Scope = 'Process'; ExecutionPolicy = $procPol },
+                    [pscustomobject]@{ Scope = 'CurrentUser'; ExecutionPolicy = $cuPol },
+                    [pscustomobject]@{ Scope = 'LocalMachine'; ExecutionPolicy = $lmPol }
+                )
+                $coverage.Add([pscustomobject]@{ Source = 'ExecutionPolicy'; Status = 'Partial'; Count = $policies.Count; Reason = 'ExecutionPolicyCmdletBlocked'; Message = ('Get-ExecutionPolicy -List failed (such as PowerShell 7 Security.types.ps1xml under AllSigned); fallback scopes exclude GPO MachinePolicy/UserPolicy: ' + $errPolicy) })
+            }
+        }
         $records=@([pscustomobject]@{Kind='Capability';Id='LocalExecutionPolicy';Name='Execution policy';Source='Get-ExecutionPolicy';ObservedAt=[datetime]::UtcNow.ToString('o');Policies=$policies;Changed=$false},[pscustomobject]@{Kind='Capability';Id='HistoryLimits';Name='Historical evidence';Source='Inspector';ObservedAt=[datetime]::UtcNow.ToString('o');Detail='Existing logs only. No audit policy is enabled automatically. A denied channel does not establish whether process auditing was enabled.'})
     }
     elseif($View -eq 'History' -and -not $InputSnapshot) {
-        $history=Get-WIProcessHistory -StartUtc $range.StartUtc -EndUtc $range.EndUtc -MaxEvents $MaxEvents -MaxSeconds $queryInfo.maxSeconds -IncludePowerShell:$IncludePowerShell
+        $histParams = @{ StartUtc = $range.StartUtc; EndUtc = $range.EndUtc; MaxEvents = $MaxEvents; MaxSeconds = $queryInfo.maxSeconds; IncludePowerShell = [bool]$IncludePowerShell; IncludeExtended = ($IncludeExtended -or $View -eq 'History') }
+        $history=Get-WIProcessHistory @histParams
         $records=@($history.Records);foreach($row in @($history.Coverage)){$coverage.Add($row)}
     }
     elseif($View -eq 'Network') {
@@ -200,14 +228,20 @@ function Get-WIInspectorResult {
     if($records.Count -gt 0 -and $View -in @('Scan','Dashboard','Search','Projects','History','Port')) {
         $allRelations=@(Get-WIHistoricalTree -Records $analysisRecords)
         $keys=@{};$byKey=@{};$selected=@{}
-        $selectionIds = @{}
-        foreach ($selectedRecord in $records) { $selectionIds[[string]$selectedRecord.Id] = $true }
+        $selectionIds = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+        foreach ($selectedRecord in $records) { [void]$selectionIds.Add([string]$selectedRecord.Id) }
         foreach($record in $analysisRecords) {
-            if((Get-WIProperty $record Kind '') -notin @('Process','ProcessStart','ProcessStartEvent')){continue}
-            $key=Get-WIProcessKey -ProcessId (Get-WIProperty $record ProcessId $null) -CreationDate (Get-WIProperty $record CreationDate $null) -ComputerName ([string](Get-WIProperty $record ComputerName '')) -BootId ([string](Get-WIProperty $record BootId '')) -ProcessGuid (Get-WIProperty $record ProcessGuid $null)
+            $rProps = $record.PSObject.Properties
+            $rKind = if ($null -ne $rProps['Kind']) { [string]$rProps['Kind'].Value } else { '' }
+            if($rKind -notin @('Process','ProcessStart','ProcessStartEvent')){continue}
+            $key = if ($null -ne $rProps['ProcessKey'] -and -not [string]::IsNullOrWhiteSpace([string]$rProps['ProcessKey'].Value)) {
+                [string]$rProps['ProcessKey'].Value
+            } else {
+                Get-WIProcessKey -ProcessId (Get-WIProperty $record ProcessId $null) -CreationDate (Get-WIProperty $record CreationDate $null) -ComputerName ([string](Get-WIProperty $record ComputerName '')) -BootId ([string](Get-WIProperty $record BootId '')) -ProcessGuid (Get-WIProperty $record ProcessGuid $null)
+            }
             if(-not $key){$key=[string](Get-WIProperty $record Id '')}
             $byKey[$key]=$record
-            if($selectionIds.ContainsKey([string]$record.Id)){$keys[$key]=$true;$selected[$key]=$true}
+            if($selectionIds.Contains([string]$record.Id)){$keys[$key]=$true;$selected[$key]=$true}
         }
         for($depth=0;$depth -lt 32;$depth++){
             $changed=$false
@@ -220,11 +254,15 @@ function Get-WIInspectorResult {
         $relations=@($allRelations | Where-Object {$keys.ContainsKey([string]$_.ChildId)})
         $visibleRecords=@($records)+@($contextRecords)
         $allProjects=@(Get-WIProjectAttribution -Records $analysisRecords -ProjectRoots $ProjectRoots)
-        $visibleIds=@($visibleRecords | ForEach-Object {$_.Id})
-        $projects=@($allProjects | Where-Object {(Get-WIProperty $_ RecordId '') -in $visibleIds})
-        $groups=@(Get-WIApplicationGroups -Records $visibleRecords -Attributions $projects)
+        $visibleIdsSet = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+        foreach ($vRec in $visibleRecords) { [void]$visibleIdsSet.Add([string]$vRec.Id) }
+        $projects=@($allProjects | Where-Object { $visibleIdsSet.Contains([string](Get-WIProperty $_ RecordId '')) })
+        if ($View -in @('Projects', 'Scan', 'Dashboard', 'Port', 'Search')) {
+            $projectPorts = @(Get-WIProjectPortRelationships -Records $visibleRecords -Attributions $projects)
+        }
+        $groups=@(Get-WIApplicationGroups -Records $visibleRecords -Attributions $projects -PortRelationships $projectPorts)
         if($View -eq 'History') {$repetitions=@(Get-WIRepeatedExecution -Records $records -StartUtc $range.StartUtc -EndUtc $range.EndUtc);$serviceRestarts=@(Get-WIServiceRestartAnalysis -Records $records)}
-        $terminals=@(Get-WITerminalInvestigation -Records $visibleRecords -Relationships $relations)
+        if($View -ne 'Dashboard') {$terminals=@(Get-WITerminalInvestigation -Records $visibleRecords -Relationships $relations)}
     }
     if($View -eq 'Port'){
         foreach($endpoint in @($records | Where-Object {(Get-WIProperty $_ Kind '') -in @('TCP','UDP')})){
@@ -234,23 +272,53 @@ function Get-WIInspectorResult {
             $relations += [pscustomobject]@{Relation='EndpointOwnerCandidate';EndpointId=$endpoint.Id;RecordId=if($owner){$owner.Id}else{$null};ProcessId=(Get-WIProperty $endpoint OwningProcess $null);Confidence=$confidence;Reason=$reason;EvidenceIds=@($endpoint.Id)+@(if($owner){$owner.Id});ActionEligible=$false}
         }
     }
-    $evidence=@((@($records)+@($contextRecords)) | ForEach-Object {ConvertTo-WIEvidence -Record $_})
+    $diagnostics=@()
+    if($records.Count -gt 0 -and $View -notin @('Readiness','Compare','Resources','Network')) {
+        $diagnostics=@(Get-WIDiagnostics -Snapshot ([pscustomobject]@{Records=$records;Coverage=@()}))
+    }
+    $evidenceSource = @($records) + @($contextRecords)
+    if ($View -in @('Scan', 'Dashboard') -and $records.Count -gt 200) {
+        $referenced = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+        foreach ($d in $diagnostics) {
+            $rid = [string](Get-WIProperty $d RecordId '')
+            if ($rid) { [void]$referenced.Add($rid) }
+        }
+        foreach ($p in $projects) {
+            if ([string](Get-WIProperty $p Attribution 'Unknown') -in @('Direct', 'ScopedInheritance', 'Inferred')) {
+                $rid = [string](Get-WIProperty $p RecordId '')
+                if ($rid) { [void]$referenced.Add($rid) }
+            }
+        }
+        foreach ($pp in $projectPorts) {
+            $eId = [string](Get-WIProperty $pp EndpointId ''); if ($eId) { [void]$referenced.Add($eId) }
+            $pId = [string](Get-WIProperty $pp ProcessRecordId ''); if ($pId) { [void]$referenced.Add($pId) }
+        }
+        foreach ($t in $terminals) {
+            $tId = [string](Get-WIProperty $t Id ''); if ($tId) { [void]$referenced.Add($tId) }
+        }
+        foreach ($cRec in $contextRecords) {
+            $cId = [string](Get-WIProperty $cRec Id ''); if ($cId) { [void]$referenced.Add($cId) }
+        }
+        $evidence = @($evidenceSource | Where-Object { $referenced.Contains([string]$_.Id) } | ForEach-Object { ConvertTo-WIEvidence -Record $_ })
+    } else {
+        $evidence = @($evidenceSource | ForEach-Object { ConvertTo-WIEvidence -Record $_ })
+    }
     $findings=New-Object 'System.Collections.Generic.List[object]'
     foreach($gap in $coverage) {
         if((Get-WIProperty $gap Status '') -ne 'Complete'){
             $findings.Add((ConvertTo-WIFinding -RuleId 'Inspector.EvidenceGap' -TargetKey ([string](Get-WIProperty $gap Source 'Unknown')) -Title 'Evidence coverage is limited' -Summary ([string](Get-WIProperty $gap Message 'Unavailable evidence')) -Status Inconclusive))
         }
     }
-    if($records.Count -gt 0 -and $View -notin @('Readiness','Compare','Resources','Network')) {
+    if($diagnostics.Count -gt 0) {
         $evidenceByTarget = @{}
         foreach ($item in $evidence) {
             $key = $item.targetKey
             if (-not $evidenceByTarget.ContainsKey($key)) { $evidenceByTarget[$key] = [Collections.Generic.List[object]]::new() }
             $evidenceByTarget[$key].Add($item)
         }
-        foreach($diagnostic in @(Get-WIDiagnostics -Snapshot ([pscustomobject]@{Records=$records;Coverage=@()}))) {
+        foreach($diagnostic in $diagnostics) {
             $target=[string](Get-WIProperty $diagnostic RecordId 'Host');if(-not $target){$target='Host'}
-            $sourceEvidence=if($evidenceByTarget.ContainsKey($target)){ $evidenceByTarget[$target].ToArray() }
+            $sourceEvidence=if($evidenceByTarget.ContainsKey($target)){ $evidenceByTarget[$target].ToArray() }else{ @() }
             $findings.Add((ConvertTo-WIFinding -RuleId ('Inspector.'+$diagnostic.Code) -TargetKey $target -Title $diagnostic.Title -Summary $diagnostic.Detail -Evidence @($sourceEvidence) -Status Finding -Severity $(if($diagnostic.Severity -eq 'Warning'){'Low'}else{'Informational'}) -Confidence Medium))
         }
     }
@@ -265,10 +333,11 @@ function Get-WIInspectorResult {
         records=$records.Count;processes=@($records | Where-Object {(Get-WIProperty $_ Kind '') -eq 'Process'}).Count
         projectAssignments=@($projects | Where-Object {(Get-WIProperty $_ Attribution '') -in @('Direct','ScopedInheritance')}).Count
         uncertainAssignments=@($projects | Where-Object {(Get-WIProperty $_ Attribution '') -notin @('Direct','ScopedInheritance')}).Count
+        projectPorts=@($projectPorts).Count
         reviewItems=$findings.Count;coverageGaps=@($coverage | Where-Object {$_.Status -ne 'Complete'}).Count
         groups=@($groups);resourceMeaning='Working sets may share pages; cumulative CPU time is not current CPU percentage. Use the explicit Resources view for interval samples.'
     }
-    $data=[pscustomobject][ordered]@{records=@($records);contextRecords=@($contextRecords);relationships=@($relations);projects=@($projects);applications=@($groups);repetitions=@($repetitions);serviceRestarts=@($serviceRestarts);terminals=@($terminals);network=@($network);comparison=$comparison;inspection=$inspection;resources=$resources;dashboard=$dashboard}
+    $data=[pscustomobject][ordered]@{records=@($records);contextRecords=@($contextRecords);relationships=@($relations);projects=@($projects);projectPorts=@($projectPorts);applications=@($groups);repetitions=@($repetitions);serviceRestarts=@($serviceRestarts);terminals=@($terminals);network=@($network);comparison=$comparison;inspection=$inspection;resources=$resources;dashboard=$dashboard}
     ConvertTo-WIResult -View $View -Data $data -Coverage $coverage.ToArray() -Findings $findings.ToArray() -Metrics $metrics -Evidence $evidence -Query $queryInfo -HostInfo $hostInfo -RunId $RunId -ExecutionId $ExecutionId -StartedAtUtc $start
 }
 Export-ModuleMember -Function @('Get-WIInspectorResult','Get-WIHostContext','Resolve-WIWindow','Get-WICommandInspection')

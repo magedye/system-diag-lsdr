@@ -177,3 +177,27 @@ foreach ($sentinelText in @('[OMITTED FROM EXPORT]','[REDACTED]','[UNAVAILABLE: 
     $redactedRepeats=@(Get-WIRepeatedExecution -Records @($redactedFirst,$redactedSecond) -StartUtc '2026-12-02T09:59:00Z' -EndUtc '2026-12-02T10:20:00Z')
     Assert-WI -Condition ($redactedRepeats.Count -eq 1 -and $redactedRepeats[0].Confidence -eq 'Probable' -and $redactedRepeats[0].BehaviorPattern -eq 'RepeatedImageStartsCommandUnavailable' -and $redactedRepeats[0].CommandSpecificity -ne 'ExactCommandText' -and $null -eq $redactedRepeats[0].CommandPattern) -Message ('History: command sentinel/missing value cannot become a confirmed repeated command: '+$sentinelText)
 }
+
+$appCrashXml = '<Event xmlns="http://schemas.microsoft.com/win/2004/08/events/event"><System><Provider Name="Application Error"/><EventID>1000</EventID><TimeCreated SystemTime="2026-12-02T10:05:00.0000000Z"/><EventRecordID>201</EventRecordID><Channel>Application</Channel><Computer>TESTHOST</Computer></System><EventData><Data>worker.exe</Data><Data>1.0.0</Data><Data>0</Data><Data>faultmod.dll</Data><Data>1.0</Data><Data>0</Data><Data>c0000005</Data><Data>0</Data><Data>100</Data><Data>0</Data><Data>D:\Apps\worker.exe</Data></EventData></Event>'
+$appCrash = ConvertFrom-WIEvent -Xml $appCrashXml
+Assert-WI -Condition ($appCrash.Kind -eq 'ApplicationEvent' -and $appCrash.State -eq 'ApplicationFaultRecorded' -and $appCrash.Path -eq 'D:\Apps\worker.exe' -and $appCrash.FaultingModule -eq 'faultmod.dll' -and $appCrash.ExceptionCode -eq 'c0000005') -Message 'History: Application Error 1000 parses positional fields without inventing causes.'
+
+$dotNetXml = '<Event xmlns="http://schemas.microsoft.com/win/2004/08/events/event"><System><Provider Name=".NET Runtime"/><EventID>1026</EventID><TimeCreated SystemTime="2026-12-02T10:05:05.0000000Z"/><EventRecordID>202</EventRecordID><Channel>Application</Channel><Computer>TESTHOST</Computer></System><EventData><Data>Application: AppClient.exe' + "`n" + 'Exception Info: secret-canary-stack-trace</Data></EventData></Event>'
+$dotNetEvent = ConvertFrom-WIEvent -Xml $dotNetXml
+Assert-WI -Condition ($dotNetEvent.Kind -eq 'ApplicationEvent' -and $dotNetEvent.Name -eq 'AppClient.exe' -and ($dotNetEvent | ConvertTo-Json -Depth 4) -notmatch 'secret-canary-stack-trace') -Message 'History: .NET Runtime 1026 keeps application name while omitting arbitrary stack dump text.'
+
+$bootEvent = ConvertFrom-WIEvent -Xml (ConvertTo-WITestEventXml -Provider 'Microsoft-Windows-Kernel-Power' -Channel 'System' -EventId 41 -RecordId 203)
+Assert-WI -Condition ($bootEvent.Kind -eq 'BootEvent' -and $bootEvent.State -eq 'UnexpectedPowerLossRecorded') -Message 'History: Kernel-Power event 41 records unexpected power-loss state.'
+
+$netProfileEvent = ConvertFrom-WIEvent -Xml (ConvertTo-WITestEventXml -Provider 'Microsoft-Windows-NetworkProfile' -Channel 'Microsoft-Windows-NetworkProfile/Operational' -EventId 10000 -RecordId 204 -Fields @{Name='CorporateWiFi';Guid='{44444444-4444-4444-4444-444444444444}'})
+Assert-WI -Condition ($netProfileEvent.Kind -eq 'NetworkEvent' -and $netProfileEvent.State -eq 'NetworkConnected' -and $netProfileEvent.NetworkName -eq 'CorporateWiFi') -Message 'History: NetworkProfile 10000 parses connection state safely.'
+
+$defaultSources = @(Get-WIHistorySources)
+$extendedSources = @(Get-WIHistorySources -IncludeExtended)
+Assert-WI -Condition ($defaultSources.Count -eq 4 -and $extendedSources.Count -eq 6) -Message 'History: extended boot and application sources are additive while preserving default source set.'
+
+$liveSyntheticTerminal = [pscustomobject]@{Kind='Process';Id='Process:999999:2026-12-02T10:00:00Z';Name='powershell.exe';ProcessId=999999;ParentProcessId=1;CreationDate='2026-12-02T10:00:00Z';CommandLine='powershell.exe';ComputerName='TESTHOST';BootId='boot-a';State='Observed';EvidenceIds=@('live-term')}
+$termCheck = @(Get-WITerminalInvestigation -Records @($hermesChild, $liveSyntheticTerminal))
+$histTerm = @($termCheck | Where-Object { $_.ProcessId -eq 501 })[0]
+$liveTerm = @($termCheck | Where-Object { $_.ProcessId -eq 999999 })[0]
+Assert-WI -Condition ($histTerm.Visibility -eq 'Unknown' -and $histTerm.MainWindowObservation.Status -eq 'HistoricalRecordOnly' -and $liveTerm.Visibility -eq 'Unknown' -and $liveTerm.MainWindowObservation.Status -eq 'Unavailable') -Message 'History: terminal MainWindowObservation handles historical and inaccessible live PIDs safely without falsifying visibility.'

@@ -200,11 +200,11 @@ function Show-WIConsole {
                     $parameters=@{View='Projects'};if($roots){$parameters.ProjectRoots=@($roots.Split(';') | Where-Object {$_} | ForEach-Object {$_.Trim()})}
                     $lastResult=Invoke-WIQuery -Parameters $parameters -DataPath $DataPath
                     Show-WIResultSummary $lastResult
-                    $sub=Read-Host '1 Project assignments  2 Application families  3 Process ancestry'
-                    switch($sub){'2'{Show-WIObjectRows -Rows @($lastResult.extensions.inspector.data.applications) -Title 'Application families'};'3'{Show-WIObjectRows -Rows @($lastResult.extensions.inspector.data.relationships) -Title 'Process ancestry'};default{Show-WIObjectRows -Rows @($lastResult.extensions.inspector.data.projects) -Title 'Project evidence and uncertainty'}}
+                    $sub=Read-Host '1 Project assignments  2 Application families  3 Process ancestry  4 Project-to-port relationships'
+                    switch($sub){'2'{Show-WIObjectRows -Rows @($lastResult.extensions.inspector.data.applications) -Title 'Application families'};'3'{Show-WIObjectRows -Rows @($lastResult.extensions.inspector.data.relationships) -Title 'Process ancestry'};'4'{Show-WIObjectRows -Rows @(Get-WIProperty $lastResult.extensions.inspector.data projectPorts @()) -Title 'Project-to-port relationships'};default{Show-WIObjectRows -Rows @($lastResult.extensions.inspector.data.projects) -Title 'Project evidence and uncertainty'}}
                 }
                 '5'{
-                    $sub=Read-Host '1 Passive network configuration  2 Port owner  3 CPU/memory sample  4 Explicit TCP probe  5 Watch future process starts  6 Import parsed SRUM CSV'
+                    $sub=Read-Host '1 Passive network & live capability  2 Port owner  3 CPU/memory sample  4 Explicit TCP probe  5 Watch future process starts  6 Import parsed SRUM CSV  7 Network destination & telemetry summary'
                     $parameters=@{View='Network'}
                     switch($sub){
                         '2'{$portText=Read-Host 'Local port (1-65535)';$portValue=0;if(-not [int]::TryParse($portText,[ref]$portValue) -or $portValue -lt 1 -or $portValue -gt 65535){throw 'Invalid port.'};$parameters=@{View='Port';Port=$portValue}}
@@ -219,7 +219,12 @@ function Show-WIConsole {
                     }
                     $lastResult=Invoke-WIQuery -Parameters $parameters -DataPath $DataPath
                     Show-WIResultSummary $lastResult
-                    Show-WIObjectRows -Rows @($lastResult.extensions.inspector.data.records) -Title $parameters.View
+                    $viewRows = if ($sub -eq '7') {
+                        @($lastResult.extensions.inspector.data.records | Where-Object { (Get-WIProperty $_ Kind '') -in @('NetworkDestination', 'NetworkTelemetryCapability', 'NetworkEvent') })
+                    } else {
+                        @($lastResult.extensions.inspector.data.records)
+                    }
+                    Show-WIObjectRows -Rows $viewRows -Title $(if ($sub -eq '7') { 'Network destinations, events & live telemetry capability' } else { $parameters.View })
                 }
                 '6'{
                     $sub=Read-Host '1 Export last result  2 Compare two report JSON files  3 Open an existing report JSON'

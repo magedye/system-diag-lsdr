@@ -3,7 +3,7 @@ Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'InspectorCommon.psm1') -DisableNameChecking
 # Export files are sanitized by default. Backups needed for restore are handled separately.
 
-$script:SensitiveFieldPattern = [regex]::new('(?i)(password|passwd|secret|credential|token|api.?key)')
+$script:SensitiveFieldPattern = [regex]::new('(?i)(password|passwd|pwd|passphrase|secret|credential|token|api.?key)', [Text.RegularExpressions.RegexOptions]::Compiled)
 $script:OmittedFields = [Collections.Generic.HashSet[string]]::new([string[]]@(
     'CommandLine', 'ParentCommandLine', 'CommandPattern', 'Arguments', 'ValueData',
     'UninstallString', 'QuietUninstallString', 'SafePreview', 'SafeDecodedPreview',
@@ -12,6 +12,25 @@ $script:OmittedFields = [Collections.Generic.HashSet[string]]::new([string[]]@(
     'Authorization', 'ProxyAuthorization', 'Cookie', 'SetCookie'
 ), [StringComparer]::OrdinalIgnoreCase)
 
+$script:ControlTriggerRegex = [regex]::new('[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]', [Text.RegularExpressions.RegexOptions]::Compiled)
+$script:AnsiRegex = [regex]::new('\x1B(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|$))', [Text.RegularExpressions.RegexOptions]::Compiled)
+$script:ControlStripRegex = [regex]::new('[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]', [Text.RegularExpressions.RegexOptions]::Compiled)
+
+$script:SecretNamesPattern = '(?:password|passwd|pwd|passphrase|secret|client[-_]?secret|api[-_]?key|access[-_]?token|refresh[-_]?token|id[-_]?token|token|connectionstring|connection[-_]?string|credential|sas[-_]?token)'
+$script:SecretTriggerRegex = [regex]::new(
+    ('(?:-(?:encodedcommand|enc|en|ec|e)\s|://|\bAuthorization\s*:|\bBearer\s+|' + $script:SecretNamesPattern + '\b|[?&](?:sig|signature|key|code|token|x-amz-signature|x-amz-credential|x-goog-signature|access_token)=|\b(?:sk-|gh[pousr]_|github_pat_|AKIA|eyJ)|[A-Za-z0-9+/]{80,})'),
+    [Text.RegularExpressions.RegexOptions]::Compiled -bor [Text.RegularExpressions.RegexOptions]::IgnoreCase
+)
+$script:EncodedCommandRegex = [regex]::new('(-(?>encodedcommand|enc|en|ec|e)\s+)(?:"[^"]*"|''[^'']*''|\S+)', [Text.RegularExpressions.RegexOptions]::Compiled -bor [Text.RegularExpressions.RegexOptions]::IgnoreCase)
+$script:UriCredsRegex = [regex]::new('([a-z][a-z0-9+.-]*://)[^\s/@:]+:[^\s/@]+@', [Text.RegularExpressions.RegexOptions]::Compiled -bor [Text.RegularExpressions.RegexOptions]::IgnoreCase)
+$script:AuthHeaderRegex = [regex]::new('(\bAuthorization\s*:\s*(?:Bearer|Basic)\s+)[^\s,;]+', [Text.RegularExpressions.RegexOptions]::Compiled -bor [Text.RegularExpressions.RegexOptions]::IgnoreCase)
+$script:BearerRegex = [regex]::new('(\bBearer\s+)[A-Za-z0-9_./+=-]+', [Text.RegularExpressions.RegexOptions]::Compiled -bor [Text.RegularExpressions.RegexOptions]::IgnoreCase)
+$script:NamedSecretRegex = [regex]::new(('((?<![A-Za-z0-9_])(?:--?|\$env:|\$)?' + $script:SecretNamesPattern + '\b["'']?\s*(?:=|:|\s)\s*)(?:"[^"]*"|''[^'']*''|[^\s;,}&]+)'), [Text.RegularExpressions.RegexOptions]::Compiled -bor [Text.RegularExpressions.RegexOptions]::IgnoreCase)
+$script:QuerySecretRegex = [regex]::new('([?&](?:sig|signature|key|code|token|x-amz-signature|x-amz-credential|x-goog-signature|access_token)=)[^&\s]+', [Text.RegularExpressions.RegexOptions]::Compiled -bor [Text.RegularExpressions.RegexOptions]::IgnoreCase)
+$script:TokenPrefixRegex = [regex]::new('\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{16,}|AKIA[A-Z0-9]{16})\b', [Text.RegularExpressions.RegexOptions]::Compiled)
+$script:JwtRegex = [regex]::new('\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b', [Text.RegularExpressions.RegexOptions]::Compiled)
+$script:OpaqueBase64Regex = [regex]::new('(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{80,}={0,2}(?![A-Za-z0-9+/])', [Text.RegularExpressions.RegexOptions]::Compiled)
+
 function Protect-WIText {
     [CmdletBinding()]
     param([AllowNull()][AllowEmptyString()][string]$Text)
@@ -19,27 +38,27 @@ function Protect-WIText {
 }
 
 function Protect-WIString ($Text) {
-    if ($null -eq $Text) { return $null }
-    # Existing patterns require punctuation/whitespace or a longer opaque token.
-    # Short scalar labels and empty optional fields need no pattern replacements.
-    if ($Text.Length -le 16 -and $Text -cmatch '^[A-Za-z0-9]*$') { return $Text }
+    if ($null -eq $Text -or $Text.Length -eq 0) { return $Text }
     $value = $Text
-    # Remove terminal escape sequences and control bytes from externally supplied names.
-    $value = [regex]::Replace($value, '\x1B(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|$))', '')
-    $value = [regex]::Replace($value, '[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]', '')
+    if ($script:ControlTriggerRegex.IsMatch($value)) {
+        # Remove terminal escape sequences and control bytes from externally supplied names.
+        $value = $script:AnsiRegex.Replace($value, '')
+        $value = $script:ControlStripRegex.Replace($value, '')
+    }
+    if (-not $script:SecretTriggerRegex.IsMatch($value)) {
+        return $value
+    }
     # Opaque script payloads can contain arbitrarily named secrets; never preserve them.
-    $value = [regex]::Replace($value, '(?i)(-(?:encodedcommand|enc|en|ec|e)\s+)(?:"[^"]*"|''[^'']*''|\S+)', '$1[REDACTED-ENCODED-COMMAND]')
-    $value = [regex]::Replace($value, '(?i)([a-z][a-z0-9+.-]*://)[^\s/@:]+:[^\s/@]+@', '$1[REDACTED]@')
-    $value = [regex]::Replace($value, '(?i)(\bAuthorization\s*:\s*(?:Bearer|Basic)\s+)[^\s,;]+', '$1[REDACTED]')
-    $value = [regex]::Replace($value, '(?i)(\bBearer\s+)[A-Za-z0-9_./+=-]+', '$1[REDACTED]')
-    $secretNames = '(?:password|passwd|pwd|passphrase|secret|client[-_]?secret|api[-_]?key|access[-_]?token|refresh[-_]?token|id[-_]?token|token|connectionstring|connection[-_]?string|credential|sas[-_]?token)'
-    $pattern = '(?i)((?<![A-Za-z0-9_])(?:--?|\$env:|\$)?' + $secretNames + '\b["'']?\s*(?:=|:|\s)\s*)(?:"[^"]*"|''[^'']*''|[^\s;,}&]+)'
-    $value = [regex]::Replace($value, $pattern, '$1[REDACTED]')
+    $value = $script:EncodedCommandRegex.Replace($value, '$1[REDACTED-ENCODED-COMMAND]')
+    $value = $script:UriCredsRegex.Replace($value, '$1[REDACTED]@')
+    $value = $script:AuthHeaderRegex.Replace($value, '$1[REDACTED]')
+    $value = $script:BearerRegex.Replace($value, '$1[REDACTED]')
+    $value = $script:NamedSecretRegex.Replace($value, '$1[REDACTED]')
     # Common query secrets including Azure/S3 signature parameters.
-    $value = [regex]::Replace($value, '(?i)([?&](?:sig|signature|key|code|token|x-amz-signature|x-amz-credential|x-goog-signature|access_token)=)[^&\s]+', '$1[REDACTED]')
-    $value = [regex]::Replace($value, '\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{16,}|AKIA[A-Z0-9]{16})\b', '[REDACTED-TOKEN]')
-    $value = [regex]::Replace($value, '\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b', '[REDACTED-JWT]')
-    $value = [regex]::Replace($value, '(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{80,}={0,2}(?![A-Za-z0-9+/])', '[REDACTED-OPAQUE-PAYLOAD]')
+    $value = $script:QuerySecretRegex.Replace($value, '$1[REDACTED]')
+    $value = $script:TokenPrefixRegex.Replace($value, '[REDACTED-TOKEN]')
+    $value = $script:JwtRegex.Replace($value, '[REDACTED-JWT]')
+    $value = $script:OpaqueBase64Regex.Replace($value, '[REDACTED-OPAQUE-PAYLOAD]')
     return $value
 }
 
@@ -65,21 +84,32 @@ function Protect-WIValue ($Value, [int]$Depth) {
     }
 
     $safe = [ordered]@{}
-    $properties = if ($dictionary) { $Value.Keys } else { $Value.PSObject.Properties }
-    foreach ($property in $properties) {
-        if ($dictionary) { $name = [string]$property }
-        else {
-            if ($property.MemberType -notin @('NoteProperty', 'Property', 'AliasProperty', 'ScriptProperty')) { continue }
-            $name = $property.Name
+    if ($dictionary) {
+        $kindVal = if ($Value.Contains('Kind')) { [string]$Value['Kind'] } else { '' }
+        $isEventKind = $kindVal -match 'Event|History'
+        foreach ($key in $Value.Keys) {
+            $name = [string]$key
+            if ($script:OmittedFields.Contains($name) -or $script:SensitiveFieldPattern.IsMatch($name) -or ($isEventKind -and $name -eq 'Message')) {
+                $safe[$name] = '[OMITTED FROM EXPORT]'
+            } else {
+                $safe[$name] = Protect-WIValue $Value[$key] $nextDepth
+            }
         }
-        if ($script:OmittedFields.Contains($name) -or $script:SensitiveFieldPattern.IsMatch($name) -or
-            ($name -eq 'Message' -and [string](Get-WIProperty $Value Kind '') -match 'Event|History')) {
+        return [pscustomobject]$safe
+    }
+
+    $kindProp = $Value.PSObject.Properties['Kind']
+    $isEventObj = ($null -ne $kindProp -and ([string]$kindProp.Value) -match 'Event|History')
+    foreach ($property in $Value.PSObject.Properties) {
+        $mt = $property.MemberType
+        if ($mt -ne [Management.Automation.PSMemberTypes]::NoteProperty -and
+            $mt -ne [Management.Automation.PSMemberTypes]::Property -and
+            $mt -ne [Management.Automation.PSMemberTypes]::AliasProperty -and
+            $mt -ne [Management.Automation.PSMemberTypes]::ScriptProperty) { continue }
+        $name = $property.Name
+        if ($script:OmittedFields.Contains($name) -or $script:SensitiveFieldPattern.IsMatch($name) -or ($isEventObj -and $name -eq 'Message')) {
             $safe[$name] = '[OMITTED FROM EXPORT]'
-        }
-        elseif ($dictionary) {
-            $safe[$name] = Protect-WIValue $Value[$property] $nextDepth
-        }
-        else {
+        } else {
             try { $safe[$name] = Protect-WIValue $property.Value $nextDepth }
             catch { $safe[$name] = '[UNAVAILABLE]' }
         }

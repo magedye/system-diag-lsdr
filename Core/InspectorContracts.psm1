@@ -4,39 +4,84 @@ Import-Module (Join-Path $PSScriptRoot 'Contracts.psm1') -DisableNameChecking
 Import-Module (Join-Path $PSScriptRoot 'InspectorCommon.psm1') -DisableNameChecking
 Import-Module (Join-Path $PSScriptRoot 'InspectorRedaction.psm1') -DisableNameChecking
 
+$script:WIValidMetricAggregations = [Collections.Generic.HashSet[string]]::new([string[]]@('Instant', 'Average', 'Maximum', 'Minimum', 'P95', 'Count', 'State'), [StringComparer]::Ordinal)
+$script:WIValidDataQualities = [Collections.Generic.HashSet[string]]::new([string[]]@('Complete', 'Partial', 'Unavailable', 'Unsupported'), [StringComparer]::Ordinal)
+$script:WIValidEvidenceTypes = [Collections.Generic.HashSet[string]]::new([string[]]@('Metric', 'EventLog', 'Process', 'Service', 'File', 'Registry', 'Network', 'Update', 'SecuritySetting', 'UserObservation'), [StringComparer]::Ordinal)
+$script:WIValidSensitivities = [Collections.Generic.HashSet[string]]::new([string[]]@('Low', 'Moderate', 'Sensitive'), [StringComparer]::Ordinal)
+$script:WIMetricRequired = @('metricId', 'name', 'value', 'unit', 'aggregation', 'targetKey', 'dataQuality')
+$script:WIMetricAllowed = [Collections.Generic.HashSet[string]]::new([string[]]@('metricId', 'name', 'value', 'unit', 'aggregation', 'targetKey', 'dataQuality', 'sampleStartUtc', 'sampleEndUtc', 'referenceRange', 'sensitivity', 'extensions'), [StringComparer]::Ordinal)
+$script:WIEvidenceRequired = @('evidenceType', 'source', 'targetKey', 'label', 'summary', 'sensitivity')
+$script:WIEvidenceAllowed = [Collections.Generic.HashSet[string]]::new([string[]]@('evidenceType', 'source', 'targetKey', 'label', 'summary', 'sensitivity', 'observedAtUtc', 'sampleStartUtc', 'sampleEndUtc', 'value', 'unit', 'sourceEventId', 'sourceIdentifier', 'extensions'), [StringComparer]::Ordinal)
+$script:WIMetricStrings = @('metricId', 'name', 'unit', 'targetKey')
+$script:WIEvidenceStrings = @('source', 'targetKey', 'label', 'summary')
+
 function ConvertTo-WIEvidence {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Record)
-    $kind=[string](Get-WIProperty $Record Kind 'Unknown')
-    $type=switch -Regex ($kind) {
-        'Process' {'Process';break}; 'Event|Logon' {'EventLog';break}; 'Service' {'Service';break}
-        'TCP|UDP|DNS|DoH|Route|Adapter' {'Network';break}; 'Startup' {'Registry';break}; default {'File'}
+    $props = $Record.PSObject.Properties
+    $kind = if ($null -ne $props['Kind'] -and $null -ne $props['Kind'].Value) { [string]$props['Kind'].Value } else { 'Unknown' }
+    $type = switch -Regex ($kind) {
+        'Process' { 'Process'; break }
+        'Event|Logon' { 'EventLog'; break }
+        'Service' { 'Service'; break }
+        'TCP|UDP|DNS|DoH|Route|Adapter|Network|InterfaceCounters|Telemetry' { 'Network'; break }
+        'Startup' { 'Registry'; break }
+        default { 'File' }
     }
-    $eventNumber=Get-WIProperty $Record SourceEventId $null
-    $observed=[string](Get-WIProperty $Record ObservedAt '')
-    $time=$null;try { if ($observed) {$time=([datetimeoffset]::Parse($observed)).ToUniversalTime().ToString('o')} } catch { $time = $null }
-    $baseEvidence=[pscustomobject][ordered]@{
-        evidenceType=$type;source=[string](Get-WIProperty $Record Source 'Inspector');observedAtUtc=$time
-        targetKey=[string](Get-WIProperty $Record Id 'Unknown');label=$kind
-        summary=('{0}: {1}' -f $kind,(Get-WIProperty $Record Name ''))
-        sensitivity='Moderate';sourceEventId=if($null -eq $eventNumber){$null}else{[int]$eventNumber}
-        sourceIdentifier=[string](Get-WIProperty $Record Id 'Unknown')
-        extensions=[pscustomobject]@{recordKind=$kind;sourceRecordId=(Get-WIProperty $Record SourceRecordId $null);sourceRecords=@(Get-WIProperty $Record SourceRecords @())}
+    $eventProp = $props['SourceEventId']
+    $eventNumber = if ($null -ne $eventProp) { $eventProp.Value } else { $null }
+    $observedProp = $props['ObservedAt']
+    $observed = if ($null -ne $observedProp -and $null -ne $observedProp.Value) { [string]$observedProp.Value } else { '' }
+    $time = $null
+    if ($observed) {
+        $parsedTime = [datetimeoffset]::MinValue
+        if ([datetimeoffset]::TryParse($observed, [ref]$parsedTime)) { $time = $parsedTime.ToUniversalTime().ToString('o') }
+    }
+    $idProp = $props['Id']
+    $targetId = if ($null -ne $idProp -and $null -ne $idProp.Value) { [string]$idProp.Value } else { 'Unknown' }
+    $sourceProp = $props['Source']
+    $sourceName = if ($null -ne $sourceProp -and $null -ne $sourceProp.Value) { [string]$sourceProp.Value } else { 'Inspector' }
+    $nameProp = $props['Name']
+    $recordName = if ($null -ne $nameProp -and $null -ne $nameProp.Value) { [string]$nameProp.Value } else { '' }
+    $sourceRecId = if ($null -ne $props['SourceRecordId']) { $props['SourceRecordId'].Value } else { $null }
+    $sourceRecs = if ($null -ne $props['SourceRecords'] -and $null -ne $props['SourceRecords'].Value) { @($props['SourceRecords'].Value) } else { @() }
+
+    $baseEvidence = [pscustomobject][ordered]@{
+        evidenceType = $type; source = $sourceName; observedAtUtc = $time
+        targetKey = $targetId; label = $kind
+        summary = ('{0}: {1}' -f $kind, $recordName)
+        sensitivity = 'Moderate'; sourceEventId = if ($null -eq $eventNumber) { $null } else { [int]$eventNumber }
+        sourceIdentifier = $targetId
+        extensions = [pscustomobject]@{ recordKind = $kind; sourceRecordId = $sourceRecId; sourceRecords = $sourceRecs }
     }
     $baseEvidence
-    foreach($identifier in @(Get-WIProperty $Record EvidenceIds @() | Select-Object -Unique)) {
-        if(-not $identifier -or $identifier -eq $baseEvidence.sourceIdentifier){continue}
-        $copy=[ordered]@{}
-        foreach($prop in $baseEvidence.PSObject.Properties){$copy[$prop.Name]=$prop.Value}
-        $copy.sourceIdentifier=[string]$identifier
-        foreach($sourceRecord in @(Get-WIProperty $Record SourceRecords @())){
-            if((Get-WIProperty $sourceRecord EvidenceId '') -eq $identifier){
-                $sourceEvent=Get-WIProperty $sourceRecord SourceEventId $null
-                $copy.sourceEventId=if($null -eq $sourceEvent){$null}else{[int]$sourceEvent}
-                $copy.extensions=[pscustomobject]@{recordKind=$kind;sourceRecordId=(Get-WIProperty $sourceRecord SourceRecordId $null);channel=(Get-WIProperty $sourceRecord Channel '')}
+    $evIdsProp = $props['EvidenceIds']
+    if ($null -ne $evIdsProp -and $null -ne $evIdsProp.Value) {
+        $seenIds = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        $null = $seenIds.Add($targetId)
+        foreach ($identifier in @($evIdsProp.Value)) {
+            $idText = [string]$identifier
+            if (-not $idText -or -not $seenIds.Add($idText)) { continue }
+            $copy = [ordered]@{}
+            foreach ($prop in $baseEvidence.PSObject.Properties) { $copy[$prop.Name] = $prop.Value }
+            $copy.sourceIdentifier = $idText
+            foreach ($sourceRecord in $sourceRecs) {
+                $srEvProp = $sourceRecord.PSObject.Properties['EvidenceId']
+                if ($null -ne $srEvProp -and [string]$srEvProp.Value -eq $idText) {
+                    $srEventProp = $sourceRecord.PSObject.Properties['SourceEventId']
+                    $sourceEvent = if ($null -ne $srEventProp) { $srEventProp.Value } else { $null }
+                    $copy.sourceEventId = if ($null -eq $sourceEvent) { $null } else { [int]$sourceEvent }
+                    $srRecIdProp = $sourceRecord.PSObject.Properties['SourceRecordId']
+                    $srChanProp = $sourceRecord.PSObject.Properties['Channel']
+                    $copy.extensions = [pscustomobject]@{
+                        recordKind = $kind
+                        sourceRecordId = if ($null -ne $srRecIdProp) { $srRecIdProp.Value } else { $null }
+                        channel = if ($null -ne $srChanProp -and $null -ne $srChanProp.Value) { [string]$srChanProp.Value } else { '' }
+                    }
+                }
             }
+            [pscustomobject]$copy
         }
-        [pscustomobject]$copy
     }
 }
 
@@ -94,29 +139,36 @@ function ConvertTo-WIResult {
 }
 
 function Test-WINestedContract {
-    param([AllowNull()][object]$Item,[ValidateSet('Metric','Evidence')][string]$Kind)
-    $issues=[Collections.Generic.List[string]]::new()
-    if($null -eq $Item -or $Item -is [string] -or $Item -is [ValueType] -or $Item -is [System.Array]){return @($Kind+' must be an object.')}
-    $required=if($Kind -eq 'Metric'){@('metricId','name','value','unit','aggregation','targetKey','dataQuality')}else{@('evidenceType','source','targetKey','label','summary','sensitivity')}
-    $allowed=if($Kind -eq 'Metric'){@('metricId','name','value','unit','aggregation','targetKey','dataQuality','sampleStartUtc','sampleEndUtc','referenceRange','sensitivity','extensions')}else{@('evidenceType','source','targetKey','label','summary','sensitivity','observedAtUtc','sampleStartUtc','sampleEndUtc','value','unit','sourceEventId','sourceIdentifier','extensions')}
-    foreach($name in $required){if($null -eq $Item.PSObject.Properties[$name]){$issues.Add($Kind+' missing '+$name)}}
-    foreach($property in $Item.PSObject.Properties){if($property.Name -notin $allowed){$issues.Add($Kind+' unknown property '+$property.Name)}}
-    if($issues.Count){return $issues.ToArray()}
-    $strings=if($Kind -eq 'Metric'){@('metricId','name','unit','targetKey')}else{@('source','targetKey','label','summary')}
-    foreach($name in $strings){if($Item.PSObject.Properties[$name].Value -isnot [string]){$issues.Add($Kind+' invalid string '+$name)}}
-    if($Kind -eq 'Metric'){
-        if($Item.aggregation -notin @('Instant','Average','Maximum','Minimum','P95','Count','State')){$issues.Add('Metric invalid aggregation.')}
-        if($Item.dataQuality -notin @('Complete','Partial','Unavailable','Unsupported')){$issues.Add('Metric invalid data quality.')}
-    }else{
-        if($Item.evidenceType -notin @('Metric','EventLog','Process','Service','File','Registry','Network','Update','SecuritySetting','UserObservation')){$issues.Add('Evidence invalid type.')}
-        $number=Get-WIProperty $Item sourceEventId $null
-        if($null -ne $number -and $number -isnot [int] -and $number -isnot [long]){$issues.Add('Evidence sourceEventId must be integer or null.')}
+    param([AllowNull()][object]$Item, [string]$Kind)
+    if ($null -eq $Item -or $Item -is [string] -or $Item -is [ValueType] -or $Item -is [System.Array]) { return @($Kind + ' must be an object.') }
+    $issues = [Collections.Generic.List[string]]::new()
+    $props = $Item.PSObject.Properties
+    $isMetric = ($Kind -eq 'Metric')
+    $required = if ($isMetric) { $script:WIMetricRequired } else { $script:WIEvidenceRequired }
+    $allowed = if ($isMetric) { $script:WIMetricAllowed } else { $script:WIEvidenceAllowed }
+    foreach ($name in $required) { if ($null -eq $props[$name]) { $issues.Add($Kind + ' missing ' + $name) } }
+    foreach ($property in $props) { if (-not $allowed.Contains($property.Name)) { $issues.Add($Kind + ' unknown property ' + $property.Name) } }
+    if ($issues.Count -gt 0) { return $issues.ToArray() }
+    $strings = if ($isMetric) { $script:WIMetricStrings } else { $script:WIEvidenceStrings }
+    foreach ($name in $strings) { if ($props[$name].Value -isnot [string]) { $issues.Add($Kind + ' invalid string ' + $name) } }
+    if ($isMetric) {
+        if (-not $script:WIValidMetricAggregations.Contains([string]$props['aggregation'].Value)) { $issues.Add('Metric invalid aggregation.') }
+        if (-not $script:WIValidDataQualities.Contains([string]$props['dataQuality'].Value)) { $issues.Add('Metric invalid data quality.') }
+    } else {
+        if (-not $script:WIValidEvidenceTypes.Contains([string]$props['evidenceType'].Value)) { $issues.Add('Evidence invalid type.') }
+        $numProp = $props['sourceEventId']
+        $number = if ($null -ne $numProp) { $numProp.Value } else { $null }
+        if ($null -ne $number -and $number -isnot [int] -and $number -isnot [long]) { $issues.Add('Evidence sourceEventId must be integer or null.') }
     }
-    $sensitivity=Get-WIProperty $Item sensitivity $null
-    if($null -ne $sensitivity -and $sensitivity -notin @('Low','Moderate','Sensitive')){$issues.Add($Kind+' invalid sensitivity.')}
-    foreach($name in @('sampleStartUtc','sampleEndUtc','observedAtUtc')){
-        $timestamp=Get-WIProperty $Item $name $null
-        if($null -ne $timestamp){try{$null=[datetimeoffset]::Parse([string]$timestamp)}catch{$issues.Add($Kind+' invalid timestamp '+$name)}}
+    $sensProp = $props['sensitivity']
+    $sensitivity = if ($null -ne $sensProp) { $sensProp.Value } else { $null }
+    if ($null -ne $sensitivity -and -not $script:WIValidSensitivities.Contains([string]$sensitivity)) { $issues.Add($Kind + ' invalid sensitivity.') }
+    foreach ($name in @('sampleStartUtc', 'sampleEndUtc', 'observedAtUtc')) {
+        $tsProp = $props[$name]
+        if ($null -ne $tsProp -and $null -ne $tsProp.Value) {
+            $parsedTs = [datetimeoffset]::MinValue
+            if (-not [datetimeoffset]::TryParse([string]$tsProp.Value, [ref]$parsedTs)) { $issues.Add($Kind + ' invalid timestamp ' + $name) }
+        }
     }
     return $issues.ToArray()
 }

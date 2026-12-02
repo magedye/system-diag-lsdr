@@ -42,7 +42,8 @@ function Get-WIProcessInventory {
     Invoke-WIDiscoveryCollector -Source 'Processes' -Collector {
         param($items, $issues)
         $missing = 0
-        foreach ($process in @(Get-CimInstance -ClassName Win32_Process -ErrorAction Stop)) {
+        $props = @('ProcessId', 'ParentProcessId', 'Name', 'CreationDate', 'ExecutablePath', 'CommandLine', 'SessionId', 'WorkingSetSize', 'ThreadCount', 'KernelModeTime', 'UserModeTime')
+        foreach ($process in @(Get-CimInstance -ClassName Win32_Process -Property $props -ErrorAction Stop)) {
             $created = ConvertTo-WIDiscoveryDate $process.CreationDate
             $executable = [string]$process.ExecutablePath
             $command = [string]$process.CommandLine
@@ -59,6 +60,21 @@ function Get-WIProcessInventory {
     }
 }
 
+function Get-WIRegistryHiveTarget {
+    param([Parameter(Mandatory = $true)][string]$RootPath)
+    if ($RootPath -eq 'Registry::HKEY_LOCAL_MACHINE') {
+        return [pscustomobject]@{ Hive = [Microsoft.Win32.Registry]::LocalMachine; Prefix = '' }
+    }
+    if ($RootPath -eq 'Registry::HKEY_CURRENT_USER') {
+        return [pscustomobject]@{ Hive = [Microsoft.Win32.Registry]::CurrentUser; Prefix = '' }
+    }
+    if ($RootPath -like 'Registry::HKEY_USERS\*') {
+        $sid = $RootPath.Substring('Registry::HKEY_USERS\'.Length)
+        return [pscustomobject]@{ Hive = [Microsoft.Win32.Registry]::Users; Prefix = $sid }
+    }
+    return $null
+}
+
 function Get-WILoadedRegistryRoots {
     param([AllowNull()][System.Collections.Generic.List[string]]$Issues)
     # HKCU is represented by its stable loaded HKEY_USERS SID when possible, preventing duplicates.
@@ -71,16 +87,13 @@ function Get-WILoadedRegistryRoots {
     } catch { if ($null -ne $Issues) { $Issues.Add('Current user SID is unavailable; HKCU fallback will be used.') } }
     $foundCurrent = $false
     try {
-        foreach ($hive in @(Get-ChildItem -LiteralPath 'Registry::HKEY_USERS' -ErrorAction Stop)) {
-            try {
-                $sid = $hive.PSChildName
-                if ($sid -notmatch '^S-1-5-(?:\d+-)*\d+$' -and $sid -ne '.DEFAULT') { continue }
-                $isCurrent = ($sid -eq $currentSid)
-                if ($isCurrent) { $foundCurrent = $true }
-                $scope = 'LoadedUser:' + $sid
-                if ($isCurrent) { $scope = 'CurrentUser' }
-                $roots.Add([pscustomobject]@{ Path = 'Registry::HKEY_USERS\' + $sid; Scope = $scope; Current = $isCurrent })
-            } finally { $hive.Close() }
+        foreach ($sid in @([Microsoft.Win32.Registry]::Users.GetSubKeyNames())) {
+            if ($sid -notmatch '^S-1-5-(?:\d+-)*\d+$' -and $sid -ne '.DEFAULT') { continue }
+            $isCurrent = ($sid -eq $currentSid)
+            if ($isCurrent) { $foundCurrent = $true }
+            $scope = 'LoadedUser:' + $sid
+            if ($isCurrent) { $scope = 'CurrentUser' }
+            $roots.Add([pscustomobject]@{ Path = 'Registry::HKEY_USERS\' + $sid; Scope = $scope; Current = $isCurrent })
         }
     } catch { if ($null -ne $Issues) { $Issues.Add('Loaded user hive enumeration was incomplete: ' + $_.Exception.Message) } }
     if (-not $foundCurrent) { $roots.Add([pscustomobject]@{ Path = 'Registry::HKEY_CURRENT_USER'; Scope = 'CurrentUser'; Current = $true }) }
@@ -98,18 +111,28 @@ function Get-WIStartupInventory {
             'SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run',
             'SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\RunOnce'
         )
+        $pathCache = @{}
         foreach ($root in $roots) {
+            $hiveTarget = Get-WIRegistryHiveTarget -RootPath $root.Path
             foreach ($suffix in $suffixes) {
                 $keyPath = $root.Path + '\' + $suffix
+                $subPath = if ($hiveTarget -and $hiveTarget.Prefix) { $hiveTarget.Prefix + '\' + $suffix } else { $suffix }
                 try {
-                    if (-not (Test-Path -LiteralPath $keyPath -ErrorAction Stop)) { continue }
-                    $key = Get-Item -LiteralPath $keyPath -ErrorAction Stop
+                    $key = $null
+                    if ($null -ne $hiveTarget) {
+                        $key = $hiveTarget.Hive.OpenSubKey($subPath, $false)
+                        if ($null -eq $key) { continue }
+                    }
+                    else {
+                        if (-not (Test-Path -LiteralPath $keyPath -ErrorAction Stop)) { continue }
+                        $key = Get-Item -LiteralPath $keyPath -ErrorAction Stop
+                    }
                     try {
                         foreach ($valueName in $key.GetValueNames()) {
                             if (-not $valueName) { continue }
                             $raw = $key.GetValue($valueName, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
                             $kind = [string]$key.GetValueKind($valueName)
-                            $resolved = Resolve-WICommand -CommandLine ([string]$raw)
+                            $resolved = Resolve-WICommand -CommandLine ([string]$raw) -PathCache $pathCache
                             if ($root.Scope -like 'LoadedUser:*' -and (([string]$raw -match '%[^%]+%') -or $resolved.Resolution -eq 'CurrentPathLookup')) {
                                 # The inspecting account cannot supply another account's environment or PATH.
                                 $resolved=[pscustomobject]@{Executable=$null;Arguments=$null;Exists=$null;Resolution='UnknownExecutionContext'}
@@ -120,18 +143,28 @@ function Get-WIStartupInventory {
                             $approvedName = 'Run'
                             if ($suffix -match 'WOW6432Node') { $approvedName = 'Run32' }
                             if ($suffix -notmatch 'RunOnce$') {
-                                $approvedPath = $root.Path + '\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\' + $approvedName
-                                if (Test-Path -LiteralPath $approvedPath -ErrorAction Stop) {
-                                    $approvedKey = Get-Item -LiteralPath $approvedPath -ErrorAction Stop
-                                    try {
+                                $approvedRel = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\' + $approvedName
+                                $approvedKey = $null
+                                try {
+                                    if ($null -ne $hiveTarget) {
+                                        $approvedSub = if ($hiveTarget.Prefix) { $hiveTarget.Prefix + '\' + $approvedRel } else { $approvedRel }
+                                        $approvedKey = $hiveTarget.Hive.OpenSubKey($approvedSub, $false)
+                                    }
+                                    else {
+                                        $approvedPath = $root.Path + '\' + $approvedRel
+                                        if (Test-Path -LiteralPath $approvedPath -ErrorAction Stop) {
+                                            $approvedKey = Get-Item -LiteralPath $approvedPath -ErrorAction Stop
+                                        }
+                                    }
+                                    if ($null -ne $approvedKey) {
                                         $approvalBytes = $approvedKey.GetValue($valueName, $null)
                                         if ($null -ne $approvalBytes -and @($approvalBytes).Count -gt 0) {
                                             $approvedState = [int]$approvalBytes[0]
                                             if ($approvedState -in @(3,7)) { $state = 'DisabledByStartupApproved' }
                                             elseif ($approvedState -notin @(2,6)) { $state = 'ConfiguredApprovalUnknown' }
                                         }
-                                    } finally { $approvedKey.Close() }
-                                }
+                                    }
+                                } finally { if ($null -ne $approvedKey) { $approvedKey.Close() } }
                             }
                             $items.Add((ConvertTo-WIDiscoveryRecord -Kind 'Startup' -Id ('Registry:{0}|{1}' -f $keyPath,$valueName) -Name $valueName -Source $keyPath -Values @{
                                 StartupType='Registry'; RegistryPath=$keyPath; ValueName=$valueName; ValueKind=$kind; ValueData=$raw
@@ -173,7 +206,7 @@ function Get-WIStartupInventory {
                                     $values.TargetPath=[string]$link.TargetPath; $values.Arguments=[string]$link.Arguments
                                     $values.WorkingDirectory=[string]$link.WorkingDirectory; $values.WindowStyle=[int]$link.WindowStyle
                                     $values.CommandLine=('"{0}" {1}' -f $link.TargetPath,$link.Arguments).Trim()
-                                    $resolved=Resolve-WICommand -CommandLine $values.CommandLine -WorkingDirectory $values.WorkingDirectory
+                                    $resolved=Resolve-WICommand -CommandLine $values.CommandLine -WorkingDirectory $values.WorkingDirectory -PathCache $pathCache
                                     $values.ExecutableExists=$resolved.Exists; $values.Resolution=$resolved.Resolution
                                 } catch { $issues.Add("Cannot resolve shortcut $($file.FullName): $($_.Exception.Message)"); $values.ExecutableExists=$null }
                                 finally { if ($null -ne $link) { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($link) } }
@@ -192,6 +225,7 @@ function Get-WITaskInventory {
     param([switch]$IncludeTaskHistory, [string]$TaskDetailQuery, [string]$TaskRecordId, [int]$MaxSeconds = 30)
     Invoke-WIDiscoveryCollector -Source 'ScheduledTasks' -Collector {
         param($items, $issues)
+        $ProgressPreference = 'SilentlyContinue'
         if (-not (Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue)) { throw 'ScheduledTasks module is unavailable in this session.' }
         $taskReadErrors = @()
         $tasks = @(Get-ScheduledTask -ErrorAction SilentlyContinue -ErrorVariable taskReadErrors)
@@ -206,22 +240,53 @@ function Get-WITaskInventory {
                 break
             }
             try {
-                $actions = @($task.Actions | ForEach-Object {
-                    [pscustomobject]@{
-                        Execute=[string](Get-WIProperty $_ 'Execute'); Arguments=[string](Get-WIProperty $_ 'Arguments')
-                        WorkingDirectory=[string](Get-WIProperty $_ 'WorkingDirectory'); Type=[string]$_.CimClass.CimClassName
-                        ClassId=[string](Get-WIProperty $_ 'ClassId')
+                $actionList = New-Object 'System.Collections.Generic.List[object]'
+                $commandList = New-Object 'System.Collections.Generic.List[string]'
+                foreach ($act in @($task.Actions)) {
+                    if ($null -eq $act) { continue }
+                    $actProps = $act.PSObject.Properties
+                    $execProp = $actProps['Execute']
+                    $argProp = $actProps['Arguments']
+                    $wdProp = $actProps['WorkingDirectory']
+                    $cidProp = $actProps['ClassId']
+                    $execStr = if ($null -ne $execProp) { [string]$execProp.Value } else { '' }
+                    $argStr = if ($null -ne $argProp) { [string]$argProp.Value } else { '' }
+                    $wdStr = if ($null -ne $wdProp) { [string]$wdProp.Value } else { '' }
+                    $cidStr = if ($null -ne $cidProp) { [string]$cidProp.Value } else { '' }
+                    $actObj = [pscustomobject]@{
+                        Execute = $execStr; Arguments = $argStr
+                        WorkingDirectory = $wdStr; Type = [string]$act.CimClass.CimClassName
+                        ClassId = $cidStr
                     }
-                })
-                $triggers = @($task.Triggers | ForEach-Object {
-                    $repeat = Get-WIProperty $_ 'Repetition'
-                    [pscustomobject]@{
-                        Type=[string]$_.CimClass.CimClassName; Enabled=(Get-WIProperty $_ 'Enabled'); Delay=(Get-WIProperty $_ 'Delay')
-                        StartBoundary=(Get-WIProperty $_ 'StartBoundary'); EndBoundary=(Get-WIProperty $_ 'EndBoundary')
-                        RepetitionInterval=(Get-WIProperty $repeat 'Interval'); RepetitionDuration=(Get-WIProperty $repeat 'Duration')
-                        UserId=(Get-WIProperty $_ 'UserId')
+                    $actionList.Add($actObj)
+                    $commandList.Add(('"{0}" {1}' -f $execStr, $argStr).Trim())
+                }
+                $actions = @($actionList.ToArray())
+                $triggerList = New-Object 'System.Collections.Generic.List[object]'
+                foreach ($trig in @($task.Triggers)) {
+                    if ($null -eq $trig) { continue }
+                    $tProps = $trig.PSObject.Properties
+                    $repeatProp = $tProps['Repetition']
+                    $repeat = if ($null -ne $repeatProp) { $repeatProp.Value } else { $null }
+                    $repInt = $null; $repDur = $null
+                    if ($null -ne $repeat) {
+                        $rProps = $repeat.PSObject.Properties
+                        if ($null -ne $rProps['Interval']) { $repInt = $rProps['Interval'].Value }
+                        if ($null -ne $rProps['Duration']) { $repDur = $rProps['Duration'].Value }
                     }
-                })
+                    $tEn = $tProps['Enabled']; $tDel = $tProps['Delay']
+                    $tSb = $tProps['StartBoundary']; $tEb = $tProps['EndBoundary']; $tUid = $tProps['UserId']
+                    $triggerList.Add([pscustomobject]@{
+                        Type = [string]$trig.CimClass.CimClassName
+                        Enabled = if ($null -ne $tEn) { $tEn.Value } else { $null }
+                        Delay = if ($null -ne $tDel) { $tDel.Value } else { $null }
+                        StartBoundary = if ($null -ne $tSb) { $tSb.Value } else { $null }
+                        EndBoundary = if ($null -ne $tEb) { $tEb.Value } else { $null }
+                        RepetitionInterval = $repInt; RepetitionDuration = $repDur
+                        UserId = if ($null -ne $tUid) { $tUid.Value } else { $null }
+                    })
+                }
+                $triggers = @($triggerList.ToArray())
                 $info = $null
                 $detailState = 'NotRequested'
                 $taskIdentifier = [string]$task.TaskPath + [string]$task.TaskName
@@ -242,21 +307,40 @@ function Get-WITaskInventory {
                     $detailState = 'LimitReached'
                     $detailLimitReached = $true
                 }
-                $firstAction=$null
-                if ($actions.Count -gt 0) { $firstAction=$actions[0] }
-                $commands = @($actions | ForEach-Object { ('"{0}" {1}' -f $_.Execute,$_.Arguments).Trim() })
-                $settings=Get-WIProperty $task 'Settings'
-                $principal=Get-WIProperty $task 'Principal'
-                $values=@{
-                    TaskName=[string]$task.TaskName; TaskPath=[string]$task.TaskPath; State=[string]$task.State
-                    Actions=$actions; Triggers=$triggers; CommandLine=($commands -join ' ; '); Path=(Get-WIProperty $firstAction 'Execute')
-                    ExecutionDetails=$detailState; LastTaskResult=(Get-WIProperty $info 'LastTaskResult'); LastRunTime=(ConvertTo-WIDiscoveryDate (Get-WIProperty $info 'LastRunTime'))
-                    NextRunTime=(ConvertTo-WIDiscoveryDate (Get-WIProperty $info 'NextRunTime')); NumberOfMissedRuns=(Get-WIProperty $info 'NumberOfMissedRuns')
-                    UserId=(Get-WIProperty $principal 'UserId'); LogonType=[string](Get-WIProperty $principal 'LogonType')
-                    RunLevel=[string](Get-WIProperty $principal 'RunLevel'); Enabled=(Get-WIProperty $settings 'Enabled')
-                    Description=[string](Get-WIProperty $task 'Description'); Author=[string](Get-WIProperty $task 'Author')
+                $firstExec = $null
+                if ($actions.Count -gt 0) { $firstExec = $actions[0].Execute }
+                $taskProps = $task.PSObject.Properties
+                $settingsProp = $taskProps['Settings']; $settings = if ($null -ne $settingsProp) { $settingsProp.Value } else { $null }
+                $principalProp = $taskProps['Principal']; $principal = if ($null -ne $principalProp) { $principalProp.Value } else { $null }
+                $pUid = ''; $pLogon = ''; $pRun = ''
+                if ($null -ne $principal) {
+                    $pProps = $principal.PSObject.Properties
+                    if ($null -ne $pProps['UserId']) { $pUid = $pProps['UserId'].Value }
+                    if ($null -ne $pProps['LogonType']) { $pLogon = [string]$pProps['LogonType'].Value }
+                    if ($null -ne $pProps['RunLevel']) { $pRun = [string]$pProps['RunLevel'].Value }
                 }
-                $items.Add((ConvertTo-WIDiscoveryRecord -Kind 'Task' -Id ([string]$task.TaskPath+[string]$task.TaskName) -Name $task.TaskName -Source 'TaskScheduler' -Values $values))
+                $sEnabled = $null
+                if ($null -ne $settings -and $null -ne $settings.PSObject.Properties['Enabled']) { $sEnabled = $settings.PSObject.Properties['Enabled'].Value }
+                $lastRes = $null; $lastRun = $null; $nextRun = $null; $missed = $null
+                if ($null -ne $info) {
+                    $iProps = $info.PSObject.Properties
+                    if ($null -ne $iProps['LastTaskResult']) { $lastRes = $iProps['LastTaskResult'].Value }
+                    if ($null -ne $iProps['LastRunTime']) { $lastRun = ConvertTo-WIDiscoveryDate $iProps['LastRunTime'].Value }
+                    if ($null -ne $iProps['NextRunTime']) { $nextRun = ConvertTo-WIDiscoveryDate $iProps['NextRunTime'].Value }
+                    if ($null -ne $iProps['NumberOfMissedRuns']) { $missed = $iProps['NumberOfMissedRuns'].Value }
+                }
+                $descProp = $taskProps['Description']; $authProp = $taskProps['Author']
+                $values = @{
+                    TaskName = [string]$task.TaskName; TaskPath = [string]$task.TaskPath; State = [string]$task.State
+                    Actions = $actions; Triggers = $triggers; CommandLine = ($commandList.ToArray() -join ' ; '); Path = $firstExec
+                    ExecutionDetails = $detailState; LastTaskResult = $lastRes; LastRunTime = $lastRun
+                    NextRunTime = $nextRun; NumberOfMissedRuns = $missed
+                    UserId = $pUid; LogonType = $pLogon
+                    RunLevel = $pRun; Enabled = $sEnabled
+                    Description = if ($null -ne $descProp) { [string]$descProp.Value } else { '' }
+                    Author = if ($null -ne $authProp) { [string]$authProp.Value } else { '' }
+                }
+                $items.Add((ConvertTo-WIDiscoveryRecord -Kind 'Task' -Id $taskIdentifier -Name $task.TaskName -Source 'TaskScheduler' -Values $values))
             } catch { $issues.Add("Cannot fully read task $($task.TaskPath)$($task.TaskName): $($_.Exception.Message)") }
         }
         if ($detailLimitReached) { $issues.Add('Execution-detail queries reached the ten-task limit.') }
@@ -281,39 +365,66 @@ function Get-WITaskInventory {
 
 function Get-WIServiceInventory {
     Invoke-WIDiscoveryCollector -Source 'Services' -Collector {
-        param($items,$issues)
-        foreach ($service in @(Get-CimInstance -ClassName Win32_Service -ErrorAction Stop)) {
-            $resolved=Resolve-WICommand -CommandLine ([string]$service.PathName)
-            if ([string]$service.PathName -match '(?i)%(?:USERPROFILE|LOCALAPPDATA|APPDATA|HOMEDRIVE|HOMEPATH|USERNAME|ONEDRIVE)%' -or $resolved.Resolution -eq 'CurrentPathLookup') {
-                $resolved=[pscustomobject]@{Executable=$null;Arguments=$null;Exists=$null;Resolution='UnknownExecutionContext'}
+        param($items, $issues)
+        $pathCache = @{}
+        $svcProps = @('Name', 'DisplayName', 'StartMode', 'State', 'ProcessId', 'StartName', 'PathName', 'Description', 'AcceptStop', 'ServiceType')
+        $servicesRootKey = $null
+        try {
+            $servicesRootKey = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\CurrentControlSet\Services', $false)
+        } catch {
+            $issues.Add("Service registry root unavailable: $($_.Exception.Message)")
+        }
+        try {
+            foreach ($service in @(Get-CimInstance -ClassName Win32_Service -Property $svcProps -ErrorAction Stop)) {
+                $pathName = [string]$service.PathName
+                $resolved = Resolve-WICommand -CommandLine $pathName -PathCache $pathCache
+                if ($pathName -match '(?i)%(?:USERPROFILE|LOCALAPPDATA|APPDATA|HOMEDRIVE|HOMEPATH|USERNAME|ONEDRIVE)%' -or $resolved.Resolution -eq 'CurrentPathLookup') {
+                    $resolved = [pscustomobject]@{ Executable = $null; Arguments = $null; Exists = $null; Resolution = 'UnknownExecutionContext' }
+                }
+                $dependencies = @()
+                if ($null -ne $servicesRootKey) {
+                    $svcKey = $null
+                    try {
+                        $svcKey = $servicesRootKey.OpenSubKey([string]$service.Name, $false)
+                        if ($null -eq $svcKey) {
+                            $issues.Add("Service dependencies $($service.Name): registry key not found.")
+                        }
+                        else {
+                            $rawDeps = $svcKey.GetValue('DependOnService', $null)
+                            if ($null -ne $rawDeps) { $dependencies = @($rawDeps) }
+                        }
+                    } catch {
+                        $issues.Add("Service dependencies $($service.Name): $($_.Exception.Message)")
+                    } finally {
+                        if ($null -ne $svcKey) { $svcKey.Close() }
+                    }
+                }
+                $items.Add((ConvertTo-WIDiscoveryRecord -Kind 'Service' -Id ('Service:' + $service.Name) -Name $service.Name -Source 'Win32_Service' -Values @{
+                    ServiceName = [string]$service.Name; DisplayName = [string]$service.DisplayName; StartMode = [string]$service.StartMode
+                    State = [string]$service.State; ProcessId = [int]$service.ProcessId; StartName = [string]$service.StartName
+                    CommandLine = $pathName; Path = $resolved.Executable; ExecutablePath = $resolved.Executable
+                    ExecutableExists = $resolved.Exists; Resolution = $resolved.Resolution; Dependencies = $dependencies
+                    Description = [string]$service.Description; AcceptStop = $service.AcceptStop; ServiceType = [string]$service.ServiceType
+                }))
             }
-            $dependencies=@()
-            try {
-                $serviceKey='Registry::HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\'+$service.Name
-                $settings=Get-ItemProperty -LiteralPath $serviceKey -ErrorAction Stop
-                $dependencies=@(Get-WIProperty $settings 'DependOnService' -Default @())
-            } catch { $issues.Add("Service dependencies $($service.Name): $($_.Exception.Message)") }
-            $items.Add((ConvertTo-WIDiscoveryRecord -Kind 'Service' -Id ('Service:'+$service.Name) -Name $service.Name -Source 'Win32_Service' -Values @{
-                ServiceName=[string]$service.Name; DisplayName=[string]$service.DisplayName; StartMode=[string]$service.StartMode
-                State=[string]$service.State; ProcessId=[int]$service.ProcessId; StartName=[string]$service.StartName
-                CommandLine=[string]$service.PathName; Path=$resolved.Executable; ExecutablePath=$resolved.Executable
-                ExecutableExists=$resolved.Exists; Resolution=$resolved.Resolution; Dependencies=$dependencies
-                Description=[string]$service.Description; AcceptStop=$service.AcceptStop; ServiceType=[string]$service.ServiceType
-            }))
+        } finally {
+            if ($null -ne $servicesRootKey) { $servicesRootKey.Close() }
         }
     }
 }
 
 function Get-WITcpInventory {
     Invoke-WIDiscoveryCollector -Source 'TCP' -Collector {
-        param($items,$issues)
+        param($items, $issues)
+        $ProgressPreference = 'SilentlyContinue'
         foreach ($connection in @(Get-NetTCPConnection -ErrorAction Stop)) {
-            $created=ConvertTo-WIDiscoveryDate (Get-WIProperty $connection 'CreationTime')
-            $id='TCP:{0}:{1}:{2}:{3}:{4}:{5}' -f $connection.LocalAddress,$connection.LocalPort,$connection.RemoteAddress,$connection.RemotePort,$connection.OwningProcess,$connection.State
-            $items.Add((ConvertTo-WIDiscoveryRecord -Kind 'TCP' -Id $id -Name ('TCP '+$connection.LocalPort) -Source 'Get-NetTCPConnection' -Values @{
-                LocalAddress=[string]$connection.LocalAddress; LocalPort=[int]$connection.LocalPort
-                RemoteAddress=[string]$connection.RemoteAddress; RemotePort=[int]$connection.RemotePort
-                OwningProcess=[int]$connection.OwningProcess; State=[string]$connection.State; CreationTime=$created
+            $cProp = $connection.PSObject.Properties['CreationTime']
+            $created = if ($null -ne $cProp) { ConvertTo-WIDiscoveryDate $cProp.Value } else { $null }
+            $id = 'TCP:{0}:{1}:{2}:{3}:{4}:{5}' -f $connection.LocalAddress, $connection.LocalPort, $connection.RemoteAddress, $connection.RemotePort, $connection.OwningProcess, $connection.State
+            $items.Add((ConvertTo-WIDiscoveryRecord -Kind 'TCP' -Id $id -Name ('TCP ' + $connection.LocalPort) -Source 'Get-NetTCPConnection' -Values @{
+                LocalAddress = [string]$connection.LocalAddress; LocalPort = [int]$connection.LocalPort
+                RemoteAddress = [string]$connection.RemoteAddress; RemotePort = [int]$connection.RemotePort
+                OwningProcess = [int]$connection.OwningProcess; State = [string]$connection.State; CreationTime = $created
             }))
         }
     }
@@ -321,11 +432,14 @@ function Get-WITcpInventory {
 
 function Get-WIUdpInventory {
     Invoke-WIDiscoveryCollector -Source 'UDP' -Collector {
-        param($items,$issues)
+        param($items, $issues)
+        $ProgressPreference = 'SilentlyContinue'
         foreach ($endpoint in @(Get-NetUDPEndpoint -ErrorAction Stop)) {
-            $items.Add((ConvertTo-WIDiscoveryRecord -Kind 'UDP' -Id ('UDP:{0}:{1}:{2}' -f $endpoint.LocalAddress,$endpoint.LocalPort,$endpoint.OwningProcess) -Name ('UDP '+$endpoint.LocalPort) -Source 'Get-NetUDPEndpoint' -Values @{
-                LocalAddress=[string]$endpoint.LocalAddress; LocalPort=[int]$endpoint.LocalPort; RemoteAddress=$null; RemotePort=$null
-                OwningProcess=[int]$endpoint.OwningProcess; State='Bound'; CreationTime=(ConvertTo-WIDiscoveryDate (Get-WIProperty $endpoint 'CreationTime'))
+            $cProp = $endpoint.PSObject.Properties['CreationTime']
+            $created = if ($null -ne $cProp) { ConvertTo-WIDiscoveryDate $cProp.Value } else { $null }
+            $items.Add((ConvertTo-WIDiscoveryRecord -Kind 'UDP' -Id ('UDP:{0}:{1}:{2}' -f $endpoint.LocalAddress, $endpoint.LocalPort, $endpoint.OwningProcess) -Name ('UDP ' + $endpoint.LocalPort) -Source 'Get-NetUDPEndpoint' -Values @{
+                LocalAddress = [string]$endpoint.LocalAddress; LocalPort = [int]$endpoint.LocalPort; RemoteAddress = $null; RemotePort = $null
+                OwningProcess = [int]$endpoint.OwningProcess; State = 'Bound'; CreationTime = $created
             }))
         }
     }
@@ -334,6 +448,7 @@ function Get-WIUdpInventory {
 function Get-WIDnsInventory {
     Invoke-WIDiscoveryCollector -Source 'DNS' -Collector {
         param($items,$issues)
+        $ProgressPreference = 'SilentlyContinue'
         foreach ($entry in @(Get-DnsClientServerAddress -ErrorAction Stop)) {
             $items.Add((ConvertTo-WIDiscoveryRecord -Kind 'DNS' -Id ('DNS:{0}:{1}' -f $entry.InterfaceIndex,$entry.AddressFamily) -Name $entry.InterfaceAlias -Source 'Get-DnsClientServerAddress' -Values @{
                 InterfaceIndex=[int]$entry.InterfaceIndex; InterfaceAlias=[string]$entry.InterfaceAlias
@@ -346,6 +461,7 @@ function Get-WIDnsInventory {
 function Get-WIDohInventory {
     Invoke-WIDiscoveryCollector -Source 'DoH' -Collector {
         param($items,$issues,$notes)
+        $ProgressPreference = 'SilentlyContinue'
         if (-not (Get-Command Get-DnsClientDohServerAddress -ErrorAction SilentlyContinue)) { throw 'Get-DnsClientDohServerAddress is unavailable on this Windows version.' }
         foreach ($entry in @(Get-DnsClientDohServerAddress -ErrorAction Stop)) {
             $items.Add((ConvertTo-WIDiscoveryRecord -Kind 'DoH' -Id ('DoH:'+$entry.ServerAddress) -Name $entry.ServerAddress -Source 'Get-DnsClientDohServerAddress' -Values @{
@@ -359,31 +475,53 @@ function Get-WIDohInventory {
 
 function Get-WIApplicationInventory {
     Invoke-WIDiscoveryCollector -Source 'Applications' -Collector {
-        param($items,$issues,$notes)
+        param($items, $issues, $notes)
         if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) { $issues.Add('Running in a 32-bit host; use 64-bit PowerShell for complete native registry views.') }
         foreach ($root in @(Get-WILoadedRegistryRoots -Issues $issues)) {
-            foreach ($suffix in @('SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall','SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall')) {
-                $parentPath=$root.Path+'\'+$suffix
+            $hiveTarget = Get-WIRegistryHiveTarget -RootPath $root.Path
+            foreach ($suffix in @('SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall', 'SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall')) {
+                $parentPath = $root.Path + '\' + $suffix
+                $parentKey = $null
                 try {
-                    if (-not (Test-Path -LiteralPath $parentPath -ErrorAction Stop)) { continue }
-                    foreach ($key in @(Get-ChildItem -LiteralPath $parentPath -ErrorAction Stop)) {
+                    if ($null -ne $hiveTarget) {
+                        $subPath = if ($hiveTarget.Prefix) { $hiveTarget.Prefix + '\' + $suffix } else { $suffix }
+                        $parentKey = $hiveTarget.Hive.OpenSubKey($subPath, $false)
+                        if ($null -eq $parentKey) { continue }
+                    }
+                    else {
+                        if (-not (Test-Path -LiteralPath $parentPath -ErrorAction Stop)) { continue }
+                        $parentKey = Get-Item -LiteralPath $parentPath -ErrorAction Stop
+                    }
+                    foreach ($subName in @($parentKey.GetSubKeyNames())) {
+                        $key = $null
                         try {
-                            $app=Get-ItemProperty -LiteralPath $key.PSPath -ErrorAction Stop
-                            $displayName=[string](Get-WIProperty $app 'DisplayName')
+                            $key = $parentKey.OpenSubKey($subName, $false)
+                            if ($null -eq $key) { continue }
+                            $displayName = [string]$key.GetValue('DisplayName', $null)
                             if (-not $displayName) { continue }
-                            $uninstall=[string](Get-WIProperty $app 'UninstallString')
-                            $installLocation=[string](Get-WIProperty $app 'InstallLocation')
-                            $items.Add((ConvertTo-WIDiscoveryRecord -Kind 'Application' -Id ('Application:'+$key.Name) -Name $displayName -Source 'UninstallRegistry' -Values @{
-                                DisplayName=$displayName; DisplayVersion=[string](Get-WIProperty $app 'DisplayVersion'); Publisher=[string](Get-WIProperty $app 'Publisher')
-                                InstallLocation=$installLocation; Path=$installLocation; CommandLine=$uninstall; UninstallString=$uninstall
-                                QuietUninstallString=[string](Get-WIProperty $app 'QuietUninstallString'); RegistryPath=[string]$key.PSPath
-                                WindowsInstaller=(Get-WIProperty $app 'WindowsInstaller'); Scope=$root.Scope; State='Registered'
-                                SystemComponent=(Get-WIProperty $app 'SystemComponent'); EstimatedSizeKB=(Get-WIProperty $app 'EstimatedSize')
+                            $uninstall = [string]$key.GetValue('UninstallString', $null)
+                            $installLocation = [string]$key.GetValue('InstallLocation', $null)
+                            $items.Add((ConvertTo-WIDiscoveryRecord -Kind 'Application' -Id ('Application:' + $key.Name) -Name $displayName -Source 'UninstallRegistry' -Values @{
+                                DisplayName = $displayName
+                                DisplayVersion = [string]$key.GetValue('DisplayVersion', $null)
+                                Publisher = [string]$key.GetValue('Publisher', $null)
+                                InstallLocation = $installLocation
+                                Path = $installLocation
+                                CommandLine = $uninstall
+                                UninstallString = $uninstall
+                                QuietUninstallString = [string]$key.GetValue('QuietUninstallString', $null)
+                                RegistryPath = ('Registry::' + $key.Name)
+                                WindowsInstaller = $key.GetValue('WindowsInstaller', $null)
+                                Scope = $root.Scope
+                                State = 'Registered'
+                                SystemComponent = $key.GetValue('SystemComponent', $null)
+                                EstimatedSizeKB = $key.GetValue('EstimatedSize', $null)
                             }))
-                        } catch { $issues.Add("Cannot read application $($key.Name): $($_.Exception.Message)") }
+                        } catch { $issues.Add("Cannot read application $subName : $($_.Exception.Message)") }
                         finally { if ($null -ne $key) { $key.Close() } }
                     }
                 } catch { $issues.Add("Cannot enumerate $parentPath : $($_.Exception.Message)") }
+                finally { if ($null -ne $parentKey) { $parentKey.Close() } }
             }
         }
         $notes.Add('Inventory is based on classic installed-application registry entries in accessible loaded hives. Portable programs, Appx packages, WSL/container packages and unloaded user hives are outside this list.')
@@ -393,6 +531,7 @@ function Get-WIApplicationInventory {
 function Get-WISnapshot {
     [CmdletBinding()]
     param([switch]$IncludeTaskHistory, [string[]]$Sources=@(), [string]$TaskDetailQuery, [string]$TaskRecordId, [ValidateRange(100,100000)][int]$MaxRecords=15000, [ValidateRange(5,300)][int]$MaxSeconds=60)
+    $ProgressPreference = 'SilentlyContinue'
     if (-not (Test-WIWindows)) { throw 'Live discovery requires Windows. Use the test suite or a previously saved report on other platforms.' }
     $scanClock=[Diagnostics.Stopwatch]::StartNew()
     $records=New-Object 'System.Collections.Generic.List[object]'

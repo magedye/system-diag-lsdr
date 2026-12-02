@@ -3,70 +3,77 @@ Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'InspectorCommon.psm1') -ErrorAction Stop
 
 function ConvertTo-WIHistoryUtc {
-    [CmdletBinding()]
     param([AllowNull()][object]$Value)
     if ($null -eq $Value -or [string]::IsNullOrWhiteSpace([string]$Value)) { return $null }
-    try {
-        if ($Value -is [datetime]) {
-            if ($Value.Kind -eq [DateTimeKind]::Unspecified) { return [datetime]::SpecifyKind($Value,[DateTimeKind]::Utc) }
-            return $Value.ToUniversalTime()
-        }
-        return [datetime]::Parse([string]$Value,[Globalization.CultureInfo]::InvariantCulture,([Globalization.DateTimeStyles]::AssumeUniversal -bor [Globalization.DateTimeStyles]::AdjustToUniversal))
-    } catch { return $null }
+    if ($Value -is [datetime]) {
+        if ($Value.Kind -eq [DateTimeKind]::Unspecified) { return [datetime]::SpecifyKind($Value, [DateTimeKind]::Utc) }
+        return $Value.ToUniversalTime()
+    }
+    $parsed = [datetime]::MinValue
+    if ([datetime]::TryParse([string]$Value, [Globalization.CultureInfo]::InvariantCulture, ([Globalization.DateTimeStyles]::AssumeUniversal -bor [Globalization.DateTimeStyles]::AdjustToUniversal), [ref]$parsed)) {
+        return $parsed
+    }
+    return $null
 }
 
 function ConvertTo-WIHistoryPid {
-    [CmdletBinding()]
     param([AllowNull()][object]$Value)
     if ($null -eq $Value -or [string]::IsNullOrWhiteSpace([string]$Value)) { return $null }
-    try {
-        $valueText=([string]$Value).Trim()
-        if ($valueText -match '^0x[0-9a-fA-F]+$') { $number=[Convert]::ToUInt64($valueText.Substring(2),16) }
-        elseif ($valueText -match '^\d+$') { $number=[Convert]::ToUInt64($valueText,10) }
-        else { return $null }
-        if ($number -gt [uint32]::MaxValue) { return $null }
-        return [long]$number
-    } catch { return $null }
+    $valueText = ([string]$Value).Trim()
+    $number = [uint64]0
+    if ($valueText.StartsWith('0x', [StringComparison]::OrdinalIgnoreCase)) {
+        if (-not [uint64]::TryParse($valueText.Substring(2), [Globalization.NumberStyles]::AllowHexSpecifier, [Globalization.CultureInfo]::InvariantCulture, [ref]$number)) { return $null }
+    }
+    elseif (-not [uint64]::TryParse($valueText, [Globalization.NumberStyles]::None, [Globalization.CultureInfo]::InvariantCulture, [ref]$number)) {
+        return $null
+    }
+    if ($number -gt [uint32]::MaxValue) { return $null }
+    return [long]$number
 }
 
 function ConvertTo-WIHistoryGuid {
-    [CmdletBinding()]
     param([AllowNull()][object]$Value)
-    $guidValue=[guid]::Empty
-    if ($null -ne $Value -and [guid]::TryParse([string]$Value,[ref]$guidValue) -and $guidValue -ne [guid]::Empty) {return $guidValue.ToString('D')}
+    $guidValue = [guid]::Empty
+    if ($null -ne $Value -and [guid]::TryParse([string]$Value, [ref]$guidValue) -and $guidValue -ne [guid]::Empty) { return $guidValue.ToString('D') }
     return $null
 }
 
 function ConvertTo-WIHistoryBootId {
-    [CmdletBinding()]
     param([AllowNull()][object]$Value)
-    if ($null -eq $Value) {return ''}
+    if ($null -eq $Value) { return '' }
     if ($Value -is [datetime] -or $Value -is [datetimeoffset]) {
-        $instant=ConvertTo-WIHistoryUtc -Value $Value
-        if ($null -ne $instant) {return $instant.ToString('o',[Globalization.CultureInfo]::InvariantCulture)}
+        $instant = ConvertTo-WIHistoryUtc -Value $Value
+        if ($null -ne $instant) { return $instant.ToString('o', [Globalization.CultureInfo]::InvariantCulture) }
     }
-    $text=([string]$Value).Trim()
+    $text = ([string]$Value).Trim()
     if ($text -match '^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}') {
-        $instant=ConvertTo-WIHistoryUtc -Value $text
-        if ($null -ne $instant) {return $instant.ToString('o',[Globalization.CultureInfo]::InvariantCulture)}
+        $instant = ConvertTo-WIHistoryUtc -Value $text
+        if ($null -ne $instant) { return $instant.ToString('o', [Globalization.CultureInfo]::InvariantCulture) }
     }
     return $text
 }
 
 function Get-WIHistoryEvidenceRefs {
-    [CmdletBinding()]
     param([object]$Record)
-    $refs=@(Get-WIProperty $Record EvidenceIds @() | Where-Object {-not [string]::IsNullOrWhiteSpace([string]$_)})
-    if ($refs.Count -gt 0) {return $refs}
-    $recordId=[string](Get-WIProperty $Record Id '')
-    if ($recordId) {return $recordId}
+    $evProp = $Record.PSObject.Properties['EvidenceIds']
+    if ($null -ne $evProp -and $null -ne $evProp.Value) {
+        $refs = New-Object 'System.Collections.Generic.List[string]'
+        foreach ($item in @($evProp.Value)) {
+            $s = [string]$item
+            if (-not [string]::IsNullOrWhiteSpace($s)) { $refs.Add($s) }
+        }
+        if ($refs.Count -gt 0) { return @($refs.ToArray()) }
+    }
+    $idProp = $Record.PSObject.Properties['Id']
+    $recordId = if ($null -ne $idProp) { [string]$idProp.Value } else { '' }
+    if ($recordId) { return @($recordId) }
+    return @()
 }
 
 function Get-WIHistoryCommandText {
-    [CmdletBinding()]
     param([AllowNull()][object]$Value)
-    $text=[string]$Value
-    if ([string]::IsNullOrWhiteSpace($text) -or $text.Trim() -match '^\[(?:OMITTED|REDACTED|UNAVAILABLE)(?:\b|[:\]])') {return ''}
+    $text = [string]$Value
+    if ([string]::IsNullOrWhiteSpace($text) -or $text.Trim() -match '^\[(?:OMITTED|REDACTED|UNAVAILABLE)(?:\b|[:\]])') { return '' }
     return $text
 }
 
@@ -95,7 +102,7 @@ function Get-WIProcessKey {
 
 function Get-WIHistorySources {
     [CmdletBinding()]
-    param([switch]$IncludePowerShell)
+    param([switch]$IncludePowerShell, [switch]$IncludeExtended)
     $sources=@(
         [pscustomobject]@{Source='Security';Channel='Security';Provider='Microsoft-Windows-Security-Auditing';EventIds=@(4688,4689,4624,4634,4608);Optional=$false;Purpose='Process creation/termination and logon context; audit configuration may limit the recorded events.'},
         [pscustomobject]@{Source='Sysmon';Channel='Microsoft-Windows-Sysmon/Operational';Provider='Microsoft-Windows-Sysmon';EventIds=@(1,5,3);Optional=$true;Purpose='Process GUID, recorded working directory and optional network events; available only when installed/configured.'},
@@ -105,6 +112,10 @@ function Get-WIHistorySources {
     if ($IncludePowerShell) {
         $sources += [pscustomobject]@{Source='PowerShell';Channel='Microsoft-Windows-PowerShell/Operational';Provider='Microsoft-Windows-PowerShell';EventIds=@(4103,4104);Optional=$true;Purpose='Available PowerShell module/script-block observations. Raw script text is not retained by this collector.'}
         $sources += [pscustomobject]@{Source='PowerShellCore';Channel='PowerShellCore/Operational';Provider='PowerShellCore';EventIds=@(4103,4104);Optional=$true;Purpose='Available PowerShell 7 logging. Raw script text is not retained by this collector.'}
+    }
+    if ($IncludeExtended) {
+        $sources += [pscustomobject]@{Source='ApplicationCrashHang';Channel='Application';Provider=@('Application Error','Windows Error Reporting','Application Hang','.NET Runtime');EventIds=@(1000,1001,1002,1026);Optional=$true;Purpose='Recorded application faults, hangs, and WER reports; absent events do not prove healthy execution.'}
+        $sources += [pscustomobject]@{Source='SystemBootPower';Channel='System';Provider=@('Microsoft-Windows-Kernel-General','Microsoft-Windows-Kernel-Power','EventLog');EventIds=@(12,13,41,42,107,6005,6006,6008);Optional=$true;Purpose='Kernel boot, shutdown, sleep/resume, and unexpected shutdown observations.'}
     }
     return $sources
 }
@@ -141,52 +152,75 @@ function Get-WIHistoryErrorReason {
 
 function Get-WITelemetryReadiness {
     [CmdletBinding()]
-    param([datetime]$StartUtc=([datetime]::UtcNow.AddMinutes(-30)),[datetime]$EndUtc=([datetime]::UtcNow),[switch]$IncludePowerShell)
+    param([datetime]$StartUtc=([datetime]::UtcNow.AddMinutes(-30)),[datetime]$EndUtc=([datetime]::UtcNow),[switch]$IncludePowerShell,[switch]$IncludeExtended)
     $start=ConvertTo-WIHistoryUtc $StartUtc;$end=ConvertTo-WIHistoryUtc $EndUtc
     if ($null -eq $start -or $null -eq $end -or $start -ge $end) { throw 'Readiness requires a valid ascending UTC interval.' }
     $windows=Test-WIWindows
-    foreach ($source in @(Get-WIHistorySources -IncludePowerShell:$IncludePowerShell)) {
+    $channelCache = @{}
+    foreach ($source in @(Get-WIHistorySources -IncludePowerShell:$IncludePowerShell -IncludeExtended:$IncludeExtended)) {
         if (-not $windows) {
             $row=ConvertTo-WIHistoryCoverage -Source $source.Source -Channel $source.Channel -Status Unsupported -Reason UnsupportedPlatform -Message 'Windows Event Log is not available on this platform.'
             $row.QueryStartUtc=$start.ToString('o');$row.QueryEndUtc=$end.ToString('o');$row
             continue
         }
-        $row=ConvertTo-WIHistoryCoverage -Source $source.Source -Channel $source.Channel -Status Complete -Reason Readable -Message 'Channel is enabled and readable; this does not establish that every requested event category is configured.'
-        $row.QueryStartUtc=$start.ToString('o');$row.QueryEndUtc=$end.ToString('o')
-        try {
-            $log=Get-WinEvent -ListLog $source.Channel -ErrorAction Stop
-            $row.LogEnabled=[bool](Get-WIProperty -Object $log -Name IsEnabled -Default $false)
-            if (-not $row.LogEnabled) {
-                $row.Status='Unavailable';$row.Reason='ChannelDisabled';$row.Message='The event channel is disabled. No settings were changed.';$row
-                continue
-            }
-            $oldest=$null;$newest=$null
-            try {
-                $oldest=Get-WinEvent -LogName $source.Channel -Oldest -MaxEvents 1 -ErrorAction Stop
-                $newest=Get-WinEvent -LogName $source.Channel -MaxEvents 1 -ErrorAction Stop
-            } catch {
-                $failure=Get-WIHistoryErrorReason -ErrorRecord $_
-                if ($failure -eq 'NoMatchingEvents') {
-                    $row.Reason='EmptyLog';$row.Message='The channel is readable but currently contains no events. Audit/subcategory recording is not established.'
-                    $row.Limitations=@('An empty enabled channel does not prove that the requested event types are being recorded.')
-                    $row;continue
-                }
-                throw
-            }
-            $oldTime=ConvertTo-WIHistoryUtc -Value (Get-WIProperty -Object $oldest -Name TimeCreated)
-            $newTime=ConvertTo-WIHistoryUtc -Value (Get-WIProperty -Object $newest -Name TimeCreated)
-            if ($null -ne $oldTime) { $row.OldestRetainedUtc=$oldTime.ToString('o') }
-            if ($null -ne $newTime) { $row.NewestRetainedUtc=$newTime.ToString('o') }
-            if ($null -ne $oldTime -and $oldTime -gt $start) {
-                $row.Status='Partial';$row.Reason='RetentionBoundary';$row.Message='The requested interval begins before the oldest retained channel event. Earlier coverage cannot be established.'
-                $row.Limitations=@('The oldest retained timestamp may reflect log rotation, clearing, installation or no earlier activity; the cause is not inferred.')
-            }
-            $row.Limitations += 'Enabled/readable channel status is distinct from audit-subcategory and command-line policy configuration.'
-        } catch {
-            $row.Status='Unavailable';$row.Reason=Get-WIHistoryErrorReason -ErrorRecord $_
-            $row.Message='The event channel could not be read. This is an evidence gap, not absence of activity.'
-            $row.Errors=@([string]$_.Exception.Message)
+        $cached = $null
+        if ($channelCache.ContainsKey($source.Channel)) {
+            $cached = $channelCache[$source.Channel]
         }
+        else {
+            $probe = [ordered]@{
+                Status = 'Complete'; Reason = 'Readable'
+                Message = 'Channel is enabled and readable; this does not establish that every requested event category is configured.'
+                LogEnabled = $null; OldestRetainedUtc = $null; NewestRetainedUtc = $null
+                Errors = @()
+                Limitations = @('Enabled/readable channel status is distinct from audit-subcategory and command-line policy configuration.')
+            }
+            try {
+                $log=Get-WinEvent -ListLog $source.Channel -ErrorAction Stop
+                $probe.LogEnabled=[bool](Get-WIProperty -Object $log -Name IsEnabled -Default $false)
+                if (-not $probe.LogEnabled) {
+                    $probe.Status='Unavailable';$probe.Reason='ChannelDisabled';$probe.Message='The event channel is disabled. No settings were changed.';$probe.Limitations=@()
+                }
+                else {
+                    $oldest=$null;$newest=$null
+                    try {
+                        $oldest=Get-WinEvent -LogName $source.Channel -Oldest -MaxEvents 1 -ErrorAction Stop
+                        $newest=Get-WinEvent -LogName $source.Channel -MaxEvents 1 -ErrorAction Stop
+                    } catch {
+                        $failure=Get-WIHistoryErrorReason -ErrorRecord $_
+                        if ($failure -eq 'NoMatchingEvents') {
+                            $probe.Reason='EmptyLog';$probe.Message='The channel is readable but currently contains no events. Audit/subcategory recording is not established.'
+                            $probe.Limitations=@('An empty enabled channel does not prove that the requested event types are being recorded.')
+                            $oldest = $null; $newest = $null
+                        }
+                        else { throw }
+                    }
+                    if ($null -ne $oldest) {
+                        $oldTime=ConvertTo-WIHistoryUtc -Value (Get-WIProperty -Object $oldest -Name TimeCreated)
+                        if ($null -ne $oldTime) {
+                            $probe.OldestRetainedUtc=$oldTime.ToString('o')
+                            if ($oldTime -gt $start) {
+                                $probe.Status='Partial';$probe.Reason='RetentionBoundary';$probe.Message='The requested interval begins before the oldest retained channel event. Earlier coverage cannot be established.'
+                                $probe.Limitations=@('The oldest retained timestamp may reflect log rotation, clearing, installation or no earlier activity; the cause is not inferred.','Enabled/readable channel status is distinct from audit-subcategory and command-line policy configuration.')
+                            }
+                        }
+                    }
+                    if ($null -ne $newest) {
+                        $newTime=ConvertTo-WIHistoryUtc -Value (Get-WIProperty -Object $newest -Name TimeCreated)
+                        if ($null -ne $newTime) { $probe.NewestRetainedUtc=$newTime.ToString('o') }
+                    }
+                }
+            } catch {
+                $probe.Status='Unavailable';$probe.Reason=Get-WIHistoryErrorReason -ErrorRecord $_
+                $probe.Message='The event channel could not be read. This is an evidence gap, not absence of activity.'
+                $probe.Errors=@([string]$_.Exception.Message);$probe.Limitations=@()
+            }
+            $cached = [pscustomobject]$probe
+            $channelCache[$source.Channel] = $cached
+        }
+        $row=ConvertTo-WIHistoryCoverage -Source $source.Source -Channel $source.Channel -Status $cached.Status -Reason $cached.Reason -Message $cached.Message -Errors @($cached.Errors) -Limitations @($cached.Limitations)
+        $row.QueryStartUtc=$start.ToString('o');$row.QueryEndUtc=$end.ToString('o')
+        $row.LogEnabled=$cached.LogEnabled;$row.OldestRetainedUtc=$cached.OldestRetainedUtc;$row.NewestRetainedUtc=$cached.NewestRetainedUtc
         $row
     }
 }
@@ -232,9 +266,16 @@ function ConvertFrom-WIEvent {
         if ([string]::IsNullOrWhiteSpace($hostName)) { $hostName=$ComputerName }
         $sourceId=[string](Get-WIProperty $systemFields 'EventRecordID' '')
         $fields=@{}
+        $positionalIndex = 0
         foreach ($node in @($document.SelectNodes('/*[local-name()="Event"]/*[local-name()="EventData"]/*[local-name()="Data"]'))) {
             $fieldName=$node.GetAttribute('Name')
-            if (-not [string]::IsNullOrWhiteSpace($fieldName)) { $fields[$fieldName]=$node.InnerText }
+            if (-not [string]::IsNullOrWhiteSpace($fieldName)) {
+                $fields[$fieldName]=$node.InnerText
+            }
+            else {
+                $fields[('Data' + $positionalIndex)] = $node.InnerText
+                $positionalIndex++
+            }
         }
         # Some providers use named elements in UserData instead of EventData.
         foreach ($node in @($document.SelectNodes('/*[local-name()="Event"]/*[local-name()="UserData"]//*[not(*)]'))) {
@@ -300,6 +341,47 @@ function ConvertFrom-WIEvent {
         } elseif ($eventId -in @(4103,4104) -and ($provider -like '*PowerShell*' -or $channel -like '*PowerShell*')) {
             $row.Kind='PowerShellEvent';$row.ScriptBlockId=Get-WIProperty $fields 'ScriptBlockId';$row.ScriptPath=Get-WIProperty $fields 'Path';$row.Name='PowerShell logging observation'
             $row.ScriptContent='[OMITTED]';$row.State='LoggingRecorded';$row.Reason='Script block/module event identity retained; raw script content omitted.'
+        } elseif ($channel -eq 'Application' -and $eventId -in @(1000, 1001, 1002, 1026) -and $provider -in @('Application Error', 'Windows Error Reporting', 'Application Hang', '.NET Runtime')) {
+            $row.Kind='ApplicationEvent'
+            $row.State=switch($eventId){1000{'ApplicationFaultRecorded'} 1001{'WerReportRecorded'} 1002{'ApplicationHangRecorded'} 1026{'DotNetRuntimeExceptionRecorded'} default{'ApplicationEventRecorded'}}
+            $appName=Get-WIProperty $fields 'AppName' (Get-WIProperty $fields 'Data0')
+            if ($eventId -eq 1026 -and $appName) {
+                $firstLine=([string]$appName -split "`r?`n")[0]
+                if ($firstLine -match '(?i)Application:\s*(.+)$') { $appName=$Matches[1].Trim() } else { $appName='.NET Application' }
+            }
+            $appPath=Get-WIProperty $fields 'AppPath' (Get-WIProperty $fields 'Data10')
+            if ($appPath -and ([string]$appPath -match '^[A-Za-z]:\\')) { $row.Path=[string]$appPath }
+            if ($appName) { $row.Name=[string]$appName } else { $row.Name=$provider }
+            $row.FaultingModule=Get-WIProperty $fields 'ModuleName' (Get-WIProperty $fields 'Data3')
+            $row.ExceptionCode=Get-WIProperty $fields 'ExceptionCode' (Get-WIProperty $fields 'Data6')
+            $row.Reason='Application fault/hang/reporting event retained; correlation requires matching executable, timestamp, and context.'
+        } elseif ($channel -eq 'System' -and $eventId -in @(12, 13, 41, 42, 107, 6005, 6006, 6008) -and $provider -in @('Microsoft-Windows-Kernel-General', 'Microsoft-Windows-Kernel-Power', 'EventLog')) {
+            $row.Kind='BootEvent'
+            $row.State=switch($eventId){12{'KernelBootRecorded'} 13{'KernelShutdownRecorded'} 41{'UnexpectedPowerLossRecorded'} 42{'SleepTransitionRecorded'} 107{'ResumeFromSleepRecorded'} 6005{'EventLogStartedRecorded'} 6006{'EventLogStoppedRecorded'} 6008{'UnexpectedShutdownRecorded'} default{'BootEventRecorded'}}
+            $row.Name="$provider ($($row.State))"
+            $row.Reason='System boot/power transition observation retained for timeline correlation.'
+        } elseif ($channel -in @('Microsoft-Windows-NetworkProfile/Operational', 'Microsoft-Windows-WLAN-AutoConfig/Operational', 'Microsoft-Windows-DNS-Client/Operational')) {
+            $row.Kind='NetworkEvent'
+            if ($channel -eq 'Microsoft-Windows-NetworkProfile/Operational') {
+                $row.State=switch($eventId){10000{'NetworkConnected'} 10001{'NetworkDisconnected'} 4004{'NetworkStateChanged'} default{'NetworkProfileEventRecorded'}}
+                $row.NetworkName=Get-WIProperty $fields 'Name'
+                $row.NetworkGuid=Get-WIProperty $fields 'Guid'
+                $row.Name=if($row.NetworkName){[string]$row.NetworkName}else{$row.State}
+                $row.Reason='Network profile transition recorded.'
+            } elseif ($channel -eq 'Microsoft-Windows-WLAN-AutoConfig/Operational') {
+                $row.State=switch($eventId){8001{'WlanConnected'} 8002{'WlanConnectionFailed'} 8003{'WlanDisconnected'} default{'WlanEventRecorded'}}
+                $row.InterfaceName=Get-WIProperty $fields 'InterfaceDescription'
+                $row.Ssid=Get-WIProperty $fields 'SSID'
+                $row.ReasonCode=Get-WIProperty $fields 'ReasonCode'
+                $row.Name=if($row.Ssid){"WLAN $($row.Ssid)"}elseif($row.InterfaceName){[string]$row.InterfaceName}else{$row.State}
+                $row.Reason='WLAN AutoConfig connection observation recorded; does not include signal or throughput metrics.'
+            } else {
+                $row.State='DnsClientEventRecorded'
+                $row.QueryName=Get-WIProperty $fields 'QueryName'
+                $row.QueryStatus=Get-WIProperty $fields 'QueryStatus'
+                $row.Name=if($row.QueryName){[string]$row.QueryName}else{'DNS Client Event'}
+                $row.Reason='DNS Client event retained.'
+            }
         }
         if ($row.Path) { $row.Name=([string]$row.Path -split '[\\/]')[-1] }
         if ($row.Kind -eq 'ProcessStart') {
@@ -423,7 +505,7 @@ function Get-WIProcessHistory {
     [CmdletBinding()]
     param(
         [datetime]$StartUtc=([datetime]::UtcNow.AddMinutes(-30)),[datetime]$EndUtc=([datetime]::UtcNow),
-        [ValidateRange(1,10000)][int]$MaxEvents=2000,[ValidateRange(1,300)][int]$MaxSeconds=60,[switch]$IncludePowerShell
+        [ValidateRange(1,10000)][int]$MaxEvents=2000,[ValidateRange(1,300)][int]$MaxSeconds=60,[switch]$IncludePowerShell,[switch]$IncludeExtended
     )
     $start=ConvertTo-WIHistoryUtc $StartUtc;$end=ConvertTo-WIHistoryUtc $EndUtc
     if ($start -ge $end) { throw 'History requires StartUtc earlier than EndUtc.' }
@@ -440,9 +522,15 @@ function Get-WIProcessHistory {
             $coverage.Add((ConvertTo-WIHistoryCoverage -Source BootIdentity -Channel CIM -Status Partial -Reason BootIdentityUnavailable -Message 'Current boot identity could not be read; timestamps and host remain part of process identity.' -Errors @($_.Exception.Message)))
         }
     }
-    $readiness=@(Get-WITelemetryReadiness -StartUtc $start -EndUtc $end -IncludePowerShell:$IncludePowerShell)
+    $readinessParams = @{ StartUtc = $start; EndUtc = $end; IncludePowerShell = [bool]$IncludePowerShell }
+    $sourceParams = @{ IncludePowerShell = [bool]$IncludePowerShell }
+    if ($IncludeExtended) {
+        $readinessParams.IncludeExtended = $true
+        $sourceParams.IncludeExtended = $true
+    }
+    $readiness=@(Get-WITelemetryReadiness @readinessParams)
     $remaining=$MaxEvents;$attemptedEvents=0
-    foreach ($source in @(Get-WIHistorySources -IncludePowerShell:$IncludePowerShell)) {
+    foreach ($source in @(Get-WIHistorySources @sourceParams)) {
         $ready=@($readiness | Where-Object {$_.Source -eq $source.Source})[0]
         if ($ready.Status -in @('Unavailable','Unsupported')) { $coverage.Add($ready);continue }
         if ($remaining -le 0 -or $clock.Elapsed.TotalSeconds -ge $MaxSeconds) {
@@ -505,20 +593,28 @@ function Get-WIProcessHistory {
     return [pscustomobject]@{
         SchemaVersion='1.1';CollectedAt=[datetime]::UtcNow.ToString('o');ComputerName=$computer;BootId=$bootId
         Records=$merged;Coverage=$coverage.ToArray();Diagnostics=@()
-        Query=[pscustomobject]@{StartUtc=$start.ToString('o');EndUtc=$end.ToString('o');RequestedStartUtc=$start.ToString('o');RequestedEndUtc=$end.ToString('o');MaxEvents=$MaxEvents;MaxSeconds=$MaxSeconds;IncludePowerShell=[bool]$IncludePowerShell;ReturnedRecords=$merged.Count;RawEvents=$attemptedEvents;ElapsedMilliseconds=$clock.ElapsedMilliseconds;TimeBudget='Cooperative between provider operations; isolated module host provides the hard process deadline.'}
+        Query=[pscustomobject]@{StartUtc=$start.ToString('o');EndUtc=$end.ToString('o');RequestedStartUtc=$start.ToString('o');RequestedEndUtc=$end.ToString('o');MaxEvents=$MaxEvents;MaxSeconds=$MaxSeconds;IncludePowerShell=[bool]$IncludePowerShell;IncludeExtended=[bool]$IncludeExtended;ReturnedRecords=$merged.Count;RawEvents=$attemptedEvents;ElapsedMilliseconds=$clock.ElapsedMilliseconds;TimeBudget='Cooperative between provider operations; isolated module host provides the hard process deadline.'}
     }
 }
 
 function Get-WIRecordIdentity {
-    [CmdletBinding()]
     param([object]$Record)
-    $key=Get-WIProcessKey -ProcessId (Get-WIProperty $Record ProcessId) -CreationDate (Get-WIProperty $Record CreationDate) -ComputerName ([string](Get-WIProperty $Record ComputerName '')) -BootId (Get-WIProperty $Record BootId '') -ProcessGuid (Get-WIProperty $Record ProcessGuid)
+    if ($null -eq $Record) { return '' }
+    $props = $Record.PSObject.Properties
+    $pkProp = $props['ProcessKey']
+    if ($null -ne $pkProp -and -not [string]::IsNullOrWhiteSpace([string]$pkProp.Value)) { return [string]$pkProp.Value }
+    $pIdVal = if ($null -ne $props['ProcessId']) { $props['ProcessId'].Value } else { $null }
+    $cdVal = if ($null -ne $props['CreationDate']) { $props['CreationDate'].Value } else { $null }
+    $cnVal = if ($null -ne $props['ComputerName']) { [string]$props['ComputerName'].Value } else { '' }
+    $bVal = if ($null -ne $props['BootId']) { $props['BootId'].Value } else { '' }
+    $gVal = if ($null -ne $props['ProcessGuid']) { [string]$props['ProcessGuid'].Value } else { $null }
+    $key = Get-WIProcessKey -ProcessId $pIdVal -CreationDate $cdVal -ComputerName $cnVal -BootId $bVal -ProcessGuid $gVal
     if ($key) { return $key }
-    return [string](Get-WIProperty $Record Id '')
+    $idProp = $props['Id']
+    return if ($null -ne $idProp) { [string]$idProp.Value } else { '' }
 }
 
 function Test-WIHistoryScope {
-    [CmdletBinding()]
     param([object]$First,[object]$Second)
     $firstHost=[string](Get-WIProperty $First ComputerName '')
     $secondHost=[string](Get-WIProperty $Second ComputerName '')
@@ -532,102 +628,172 @@ function Test-WIHistoryScope {
 function Get-WIHistoricalTree {
     [CmdletBinding()]
     param([Parameter(Mandatory=$true)][AllowEmptyCollection()][object[]]$Records,[string]$ComputerName='')
-    $starts=@($Records | Where-Object {(Get-WIProperty $_ Kind '') -in @('ProcessStart','Process','ProcessStartEvent') -and (-not $ComputerName -or (Get-WIProperty $_ ComputerName '') -ieq $ComputerName)})
-    $exits=@($Records | Where-Object {(Get-WIProperty $_ Kind '') -eq 'ProcessExit'})
-    $byPid=@{};$byGuid=@{};$exitsByPid=@{}
-    foreach ($entry in $starts) {
-        $hostKey=([string](Get-WIProperty $entry ComputerName '')).ToLowerInvariant()
-        $number=ConvertTo-WIHistoryPid (Get-WIProperty $entry ProcessId)
-        if ($null -ne $number) {
-            $indexKey=$hostKey+'|'+$number
-            if (-not $byPid.ContainsKey($indexKey)) {$byPid[$indexKey]=New-Object 'Collections.Generic.List[object]'}
-            $byPid[$indexKey].Add($entry)
+    $startEntries = New-Object 'Collections.Generic.List[object]'
+    $byPid = @{}; $byGuid = @{}; $exitsByPid = @{}
+    foreach ($rec in $Records) {
+        if ($null -eq $rec) { continue }
+        $props = $rec.PSObject.Properties
+        $kind = if ($null -ne $props['Kind']) { [string]$props['Kind'].Value } else { '' }
+        $isStart = ($kind -eq 'ProcessStart' -or $kind -eq 'Process' -or $kind -eq 'ProcessStartEvent')
+        $isExit = ($kind -eq 'ProcessExit')
+        if (-not $isStart -and -not $isExit) { continue }
+        $compRaw = if ($null -ne $props['ComputerName']) { [string]$props['ComputerName'].Value } else { '' }
+        if ($isStart -and $ComputerName -and ($compRaw -ine $ComputerName)) { continue }
+        $hostKey = $compRaw.ToLowerInvariant()
+        $bootRaw = if ($null -ne $props['BootId']) { $props['BootId'].Value } else { '' }
+        $bootNorm = ConvertTo-WIHistoryBootId $bootRaw
+        $pidRaw = if ($null -ne $props['ProcessId']) { $props['ProcessId'].Value } else { $null }
+        $pidNum = ConvertTo-WIHistoryPid $pidRaw
+        $guidRaw = if ($null -ne $props['ProcessGuid']) { $props['ProcessGuid'].Value } else { '' }
+        $guidText = [string](ConvertTo-WIHistoryGuid $guidRaw)
+        $guidLower = $guidText.ToLowerInvariant()
+        if ($isStart) {
+            $createdRaw = if ($null -ne $props['CreationDate']) { $props['CreationDate'].Value } else { $null }
+            $createdUtc = ConvertTo-WIHistoryUtc $createdRaw
+            $pathRaw = if ($null -ne $props['Path']) { [string]$props['Path'].Value } else { '' }
+            $execRaw = if ($null -ne $props['ExecutablePath']) { [string]$props['ExecutablePath'].Value } else { '' }
+            $candidatePath = if ($pathRaw) { $pathRaw } else { $execRaw }
+            $identity = Get-WIRecordIdentity $rec
+            $entry = [pscustomobject]@{
+                Record = $rec; Props = $props; Identity = $identity; HostKey = $hostKey; BootNorm = $bootNorm
+                PidNum = $pidNum; GuidLower = $guidLower; CreatedRaw = $createdRaw; CreatedUtc = $createdUtc
+                PathNorm = $pathRaw.Replace('/', '\'); CandidatePathNorm = $candidatePath.Replace('/', '\')
+                Evidence = @(Get-WIHistoryEvidenceRefs -Record $rec)
+            }
+            $startEntries.Add($entry)
+            if ($null -ne $pidNum) {
+                $indexKey = $hostKey + '|' + $pidNum
+                if (-not $byPid.ContainsKey($indexKey)) { $byPid[$indexKey] = New-Object 'Collections.Generic.List[object]' }
+                $byPid[$indexKey].Add($entry)
+            }
+            if ($guidLower) {
+                $indexKey = $hostKey + '|' + $guidLower
+                if (-not $byGuid.ContainsKey($indexKey)) { $byGuid[$indexKey] = New-Object 'Collections.Generic.List[object]' }
+                $byGuid[$indexKey].Add($entry)
+            }
         }
-        $guidText=[string](ConvertTo-WIHistoryGuid (Get-WIProperty $entry ProcessGuid ''))
-        if ($guidText) {
-            $indexKey=$hostKey+'|'+$guidText.ToLowerInvariant()
-            if (-not $byGuid.ContainsKey($indexKey)) {$byGuid[$indexKey]=New-Object 'Collections.Generic.List[object]'}
-            $byGuid[$indexKey].Add($entry)
+        else {
+            if ($null -ne $pidNum) {
+                $obsRaw = if ($null -ne $props['ObservedAt']) { $props['ObservedAt'].Value } else { $null }
+                $exitEntry = [pscustomobject]@{
+                    Record = $rec; HostKey = $hostKey; BootNorm = $bootNorm; PidNum = $pidNum
+                    GuidLower = $guidLower; ObservedUtc = ConvertTo-WIHistoryUtc $obsRaw
+                }
+                $indexKey = $hostKey + '|' + $pidNum
+                if (-not $exitsByPid.ContainsKey($indexKey)) { $exitsByPid[$indexKey] = New-Object 'Collections.Generic.List[object]' }
+                $exitsByPid[$indexKey].Add($exitEntry)
+            }
         }
     }
-    foreach ($entry in $exits) {
-        $hostKey=([string](Get-WIProperty $entry ComputerName '')).ToLowerInvariant()
-        $number=ConvertTo-WIHistoryPid (Get-WIProperty $entry ProcessId)
-        if ($null -ne $number) {
-            $indexKey=$hostKey+'|'+$number
-            if (-not $exitsByPid.ContainsKey($indexKey)) {$exitsByPid[$indexKey]=New-Object 'Collections.Generic.List[object]'}
-            $exitsByPid[$indexKey].Add($entry)
+    foreach ($child in $startEntries) {
+        $cProps = $child.Props
+        $pPidRaw = if ($null -ne $cProps['ParentProcessId']) { $cProps['ParentProcessId'].Value } else { $null }
+        $parentNumber = ConvertTo-WIHistoryPid $pPidRaw
+        $pGuidRaw = if ($null -ne $cProps['ParentProcessGuid']) { $cProps['ParentProcessGuid'].Value } else { '' }
+        $parentGuid = [string](ConvertTo-WIHistoryGuid $pGuidRaw)
+        $parentNameRaw = if ($null -ne $cProps['ParentProcessName']) { $cProps['ParentProcessName'].Value } else { $null }
+        $childPidRaw = if ($null -ne $cProps['ProcessId']) { $cProps['ProcessId'].Value } else { $null }
+        $row = [ordered]@{
+            Relation = 'ParentProcess'; ChildId = $child.Identity; ChildProcessId = $childPidRaw; ParentId = $null
+            ParentProcessId = $parentNumber; ParentName = $parentNameRaw; Confidence = 'Unknown'
+            Reason = 'Parent instance could not be established.'; EvidenceIds = $child.Evidence
+            ChildCreationDate = $child.CreatedRaw; ParentCreationDate = $null
         }
-    }
-    foreach ($child in $starts) {
-        $childId=Get-WIRecordIdentity $child
-        $childTime=ConvertTo-WIHistoryUtc (Get-WIProperty $child CreationDate)
-        $parentNumber=ConvertTo-WIHistoryPid (Get-WIProperty $child ParentProcessId)
-        $parentGuid=[string](ConvertTo-WIHistoryGuid (Get-WIProperty $child ParentProcessGuid ''))
-        $evidence=@(Get-WIHistoryEvidenceRefs -Record $child)
-        $row=[ordered]@{Relation='ParentProcess';ChildId=$childId;ChildProcessId=Get-WIProperty $child ProcessId;ParentId=$null;ParentProcessId=$parentNumber;ParentName=Get-WIProperty $child ParentProcessName;Confidence='Unknown';Reason='Parent instance could not be established.';EvidenceIds=$evidence;ChildCreationDate=Get-WIProperty $child CreationDate;ParentCreationDate=$null}
-        if ($null -eq $childTime) {$row.Reason='Child creation timestamp is unavailable.';[pscustomobject]$row;continue}
-        if ($null -eq $parentNumber -and -not $parentGuid) {$row.Reason='No parent identity was recorded.';[pscustomobject]$row;continue}
-        if ($parentNumber -eq 0 -and -not $parentGuid) {$row.Relation='NoRecordedParent';$row.Reason='Parent process ID is zero.';[pscustomobject]$row;continue}
-        $hostKey=([string](Get-WIProperty $child ComputerName '')).ToLowerInvariant()
-        $candidates=@()
+        if ($null -eq $child.CreatedUtc) { $row.Reason = 'Child creation timestamp is unavailable.'; [pscustomobject]$row; continue }
+        if ($null -eq $parentNumber -and -not $parentGuid) { $row.Reason = 'No parent identity was recorded.'; [pscustomobject]$row; continue }
+        if ($parentNumber -eq 0 -and -not $parentGuid) { $row.Relation = 'NoRecordedParent'; $row.Reason = 'Parent process ID is zero.'; [pscustomobject]$row; continue }
+        $hostKey = $child.HostKey
+        $childBoot = $child.BootNorm
+        $childTime = $child.CreatedUtc
+        $candidates = New-Object 'Collections.Generic.List[object]'
         if ($parentGuid) {
-            $indexKey=$hostKey+'|'+$parentGuid.ToLowerInvariant()
-            if ($byGuid.ContainsKey($indexKey)) {$candidates=@($byGuid[$indexKey].ToArray() | Where-Object {Test-WIHistoryScope $_ $child})}
-            $row.Reason='Recorded ParentProcessGuid has no unique corresponding parent creation event.'
-        } else {
-            $indexKey=$hostKey+'|'+$parentNumber
-            $pidCandidates=@()
-            if ($byPid.ContainsKey($indexKey)) {$pidCandidates=@($byPid[$indexKey].ToArray() | Where-Object {Test-WIHistoryScope $_ $child})}
-            $prior=@($pidCandidates | Where-Object {$t=ConvertTo-WIHistoryUtc (Get-WIProperty $_ CreationDate);$null -ne $t -and $t -le $childTime} | Sort-Object @{Expression={ConvertTo-WIHistoryUtc (Get-WIProperty $_ CreationDate)}} -Descending)
-            if ($prior.Count -gt 0) {
-                $latestTime=ConvertTo-WIHistoryUtc (Get-WIProperty $prior[0] CreationDate)
-                $candidates=@($prior | Where-Object {(ConvertTo-WIHistoryUtc (Get-WIProperty $_ CreationDate)) -eq $latestTime})
-            } elseif ($pidCandidates.Count -gt 0) {$row.Relation='RejectedParent';$row.Reason='Observed same-PID instances were created after the child or lack creation timestamps; PID reuse cannot establish ancestry.'}
+            $indexKey = $hostKey + '|' + $parentGuid.ToLowerInvariant()
+            if ($byGuid.ContainsKey($indexKey)) {
+                foreach ($cand in $byGuid[$indexKey]) {
+                    if ($cand.HostKey -ieq $hostKey -and (-not ($cand.BootNorm -or $childBoot) -or $cand.BootNorm -ieq $childBoot)) {
+                        $candidates.Add($cand)
+                    }
+                }
+            }
+            $row.Reason = 'Recorded ParentProcessGuid has no unique corresponding parent creation event.'
+        }
+        else {
+            $indexKey = $hostKey + '|' + $parentNumber
+            $sawScoped = $false
+            $latestTime = $null
+            if ($byPid.ContainsKey($indexKey)) {
+                $prior = New-Object 'Collections.Generic.List[object]'
+                foreach ($cand in $byPid[$indexKey]) {
+                    if (-not ($cand.HostKey -ieq $hostKey -and (-not ($cand.BootNorm -or $childBoot) -or $cand.BootNorm -ieq $childBoot))) { continue }
+                    $sawScoped = $true
+                    if ($null -ne $cand.CreatedUtc -and $cand.CreatedUtc -le $childTime) {
+                        $prior.Add($cand)
+                        if ($null -eq $latestTime -or $cand.CreatedUtc -gt $latestTime) { $latestTime = $cand.CreatedUtc }
+                    }
+                }
+                if ($null -ne $latestTime) {
+                    foreach ($cand in $prior) {
+                        if ($cand.CreatedUtc -eq $latestTime) { $candidates.Add($cand) }
+                    }
+                }
+                elseif ($sawScoped) {
+                    $row.Relation = 'RejectedParent'
+                    $row.Reason = 'Observed same-PID instances were created after the child or lack creation timestamps; PID reuse cannot establish ancestry.'
+                }
+            }
         }
         # Multiple source observations for exactly the same identity are one candidate.
-        $unique=@{};$identityConflict=$false
+        $unique = @{}; $identityConflict = $false
         foreach ($candidate in $candidates) {
-            $candidateKey=Get-WIRecordIdentity $candidate
+            $candidateKey = $candidate.Identity
             if ($unique.ContainsKey($candidateKey)) {
-                $firstPath=[string](Get-WIProperty $unique[$candidateKey] Path '')
-                $nextPath=[string](Get-WIProperty $candidate Path '')
-                if ($firstPath -and $nextPath -and $firstPath.Replace('/','\') -ine $nextPath.Replace('/','\')) {$identityConflict=$true}
+                $firstPath = $unique[$candidateKey].PathNorm
+                $nextPath = $candidate.PathNorm
+                if ($firstPath -and $nextPath -and $firstPath -ine $nextPath) { $identityConflict = $true }
             }
-            $unique[$candidateKey]=$candidate
+            $unique[$candidateKey] = $candidate
         }
-        $candidates=@($unique.Values)
-        if ($identityConflict) {$row.Relation='RejectedParent';$row.Reason='Conflicting image paths describe the same parent identity.';[pscustomobject]$row;continue}
-        if ($candidates.Count -ne 1) {
-            if ($candidates.Count -gt 1) {$row.Reason='Multiple parent instances match; correlation remains ambiguous.'}
-            [pscustomobject]$row;continue
+        if ($identityConflict) { $row.Relation = 'RejectedParent'; $row.Reason = 'Conflicting image paths describe the same parent identity.'; [pscustomobject]$row; continue }
+        if ($unique.Count -ne 1) {
+            if ($unique.Count -gt 1) { $row.Reason = 'Multiple parent instances match; correlation remains ambiguous.' }
+            [pscustomobject]$row; continue
         }
-        $parent=$candidates[0];$parentId=Get-WIRecordIdentity $parent
-        $parentTime=ConvertTo-WIHistoryUtc (Get-WIProperty $parent CreationDate)
-        if ($parentId -eq $childId -or $null -eq $parentTime -or $parentTime -gt $childTime -or (-not $parentGuid -and $parentTime -eq $childTime)) {
-            $row.Relation='RejectedParent';$row.Reason='Parent chronology is equal, later, missing or self-referential; no ancestry is asserted.';[pscustomobject]$row;continue
+        $parent = $null
+        foreach ($v in $unique.Values) { $parent = $v; break }
+        $parentId = $parent.Identity
+        $parentTime = $parent.CreatedUtc
+        if ($parentId -eq $child.Identity -or $null -eq $parentTime -or $parentTime -gt $childTime -or (-not $parentGuid -and $parentTime -eq $childTime)) {
+            $row.Relation = 'RejectedParent'; $row.Reason = 'Parent chronology is equal, later, missing or self-referential; no ancestry is asserted.'; [pscustomobject]$row; continue
         }
-        $reportedPath=[string](Get-WIProperty $child ParentProcessName '')
-        $candidatePath=[string](Get-WIProperty $parent Path (Get-WIProperty $parent ExecutablePath ''))
-        if ($reportedPath -and $candidatePath -and $reportedPath.Replace('/','\') -ine $candidatePath.Replace('/','\')) {
-            $row.Relation='RejectedParent';$row.Reason='Recorded parent image conflicts with the candidate instance.';[pscustomobject]$row;continue
+        $reportedPath = [string]$parentNameRaw
+        $candidatePath = $parent.CandidatePathNorm
+        if ($reportedPath -and $candidatePath -and $reportedPath.Replace('/', '\') -ine $candidatePath) {
+            $row.Relation = 'RejectedParent'; $row.Reason = 'Recorded parent image conflicts with the candidate instance.'; [pscustomobject]$row; continue
         }
-        $matchingExits=@();$exitKey=$hostKey+'|'+(ConvertTo-WIHistoryPid (Get-WIProperty $parent ProcessId))
-        if ($exitsByPid.ContainsKey($exitKey)) {$matchingExits=$exitsByPid[$exitKey].ToArray()}
-        $priorExit=@($matchingExits | Where-Object {
-            if (-not (Test-WIHistoryScope $_ $parent)) {return $false}
-            $exitTime=ConvertTo-WIHistoryUtc (Get-WIProperty $_ ObservedAt)
-            if ($null -eq $exitTime -or $exitTime -lt $parentTime -or $exitTime -gt $childTime) {return $false}
-            $exitGuid=[string](ConvertTo-WIHistoryGuid (Get-WIProperty $_ ProcessGuid ''))
-            $candidateGuid=[string](ConvertTo-WIHistoryGuid (Get-WIProperty $parent ProcessGuid ''))
-            if ($candidateGuid -and $exitGuid) {return $candidateGuid -ieq $exitGuid}
-            return (ConvertTo-WIHistoryPid (Get-WIProperty $_ ProcessId)) -eq $parentNumber
-        })
-        if ($priorExit.Count -gt 0) {$row.Relation='RejectedParent';$row.Reason='A matching parent termination observation precedes child creation.';[pscustomobject]$row;continue}
-        $row.ParentId=$parentId;$row.ParentName=Get-WIProperty $parent Name;$row.ParentCreationDate=Get-WIProperty $parent CreationDate
-        $row.EvidenceIds=@(@($evidence)+@(Get-WIHistoryEvidenceRefs -Record $parent) | Sort-Object -Unique)
-        if ($parentGuid) {$row.Confidence='Confirmed';$row.Reason='Child ParentProcessGuid identifies the recorded parent instance; chronology is consistent.'}
-        else {$row.Confidence='Probable';$row.Reason='Latest observed same-host/boot parent PID has consistent creation chronology and image. Missing history can still conceal PID reuse.'}
+        $hasPriorExit = $false
+        $exitKey = $hostKey + '|' + $parent.PidNum
+        if ($exitsByPid.ContainsKey($exitKey)) {
+            $parentBoot = $parent.BootNorm
+            foreach ($ex in $exitsByPid[$exitKey]) {
+                if (-not ($ex.HostKey -ieq $hostKey -and (-not ($ex.BootNorm -or $parentBoot) -or $ex.BootNorm -ieq $parentBoot))) { continue }
+                if ($null -eq $ex.ObservedUtc -or $ex.ObservedUtc -lt $parentTime -or $ex.ObservedUtc -gt $childTime) { continue }
+                $exitMatch = if ($parent.GuidLower -and $ex.GuidLower) { $parent.GuidLower -eq $ex.GuidLower } else { $ex.PidNum -eq $parentNumber }
+                if ($exitMatch) { $hasPriorExit = $true; break }
+            }
+        }
+        if ($hasPriorExit) { $row.Relation = 'RejectedParent'; $row.Reason = 'A matching parent termination observation precedes child creation.'; [pscustomobject]$row; continue }
+        $pProps = $parent.Props
+        $row.ParentId = $parentId
+        $row.ParentName = if ($null -ne $pProps['Name']) { $pProps['Name'].Value } else { $null }
+        $row.ParentCreationDate = $parent.CreatedRaw
+        $evSet = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+        foreach ($eId in $child.Evidence) { if ($eId) { [void]$evSet.Add([string]$eId) } }
+        foreach ($eId in $parent.Evidence) { if ($eId) { [void]$evSet.Add([string]$eId) } }
+        $evSorted = New-Object 'System.Collections.Generic.List[string]' ($evSet)
+        $evSorted.Sort([StringComparer]::Ordinal)
+        $row.EvidenceIds = @($evSorted.ToArray())
+        if ($parentGuid) { $row.Confidence = 'Confirmed'; $row.Reason = 'Child ParentProcessGuid identifies the recorded parent instance; chronology is consistent.' }
+        else { $row.Confidence = 'Probable'; $row.Reason = 'Latest observed same-host/boot parent PID has consistent creation chronology and image. Missing history can still conceal PID reuse.' }
         [pscustomobject]$row
     }
 }
@@ -698,25 +864,91 @@ function Get-WITerminalInvestigation {
         if ($byChild.ContainsKey($childId)) { $byChild[$childId] = $null }
         else { $byChild[$childId] = $edge }
     }
+    $canProbeLive = Test-WIWindows
+    $liveWindowCache = @{}
     foreach ($record in $Records) {
-        if ((Get-WIProperty $record Kind '') -notin @('ProcessStart','Process','ProcessStartEvent')) {continue}
-        $name=[string](Get-WIProperty $record Name '')
-        if ($name.ToLowerInvariant() -notin $terminalNames) {continue}
+        $props = $record.PSObject.Properties
+        $kind = if ($null -ne $props['Kind']) { [string]$props['Kind'].Value } else { '' }
+        if ($kind -notin @('ProcessStart','Process','ProcessStartEvent')) { continue }
+        $name = if ($null -ne $props['Name']) { [string]$props['Name'].Value } else { '' }
+        if ($name.ToLowerInvariant() -notin $terminalNames) { continue }
         $identity=Get-WIRecordIdentity $record
         $relation = $byChild[[string]$identity]
         $confidence=if($null -ne $relation){$relation.Confidence}else{'Unknown'}
         $reason=if($null -ne $relation){$relation.Reason}else{'No unique parent relation was available.'}
         $launchReason=$reason
-        if ($name -ieq 'WindowsTerminal.exe' -and ([string](Get-WIProperty $record CommandLine '')) -match '(?i)(?:^|\s)-Embedding(?:\s|$)') {
+        $cmdLine = if ($null -ne $props['CommandLine']) { [string]$props['CommandLine'].Value } else { '' }
+        if ($name -ieq 'WindowsTerminal.exe' -and $cmdLine -match '(?i)(?:^|\s)-Embedding(?:\s|$)') {
             $launchReason += ' COM activation hosting does not identify the original user/application requestor.'
         }
+        $pidVal = if ($null -ne $props['ProcessId']) { $props['ProcessId'].Value } else { $null }
+        $createdVal = if ($null -ne $props['CreationDate']) { $props['CreationDate'].Value } else { $null }
+        $windowObs = [pscustomobject]@{
+            Status = 'HistoricalRecordOnly'
+            HasMainWindowHandle = $null
+            MainWindowTitle = $null
+            CreationVerified = $false
+            Notice = 'Historical process creation records do not establish live window visibility in the user session.'
+        }
+        if ($kind -eq 'Process' -and $canProbeLive -and $null -ne $pidVal) {
+            $pidNum = ConvertTo-WIHistoryPid $pidVal
+            $createdUtc = ConvertTo-WIHistoryUtc $createdVal
+            if ($null -ne $pidNum -and $pidNum -gt 0 -and $null -ne $createdUtc) {
+                $cacheKey = '{0}|{1}' -f $pidNum, $createdUtc.ToString('o')
+                if ($liveWindowCache.ContainsKey($cacheKey)) {
+                    $windowObs = $liveWindowCache[$cacheKey]
+                }
+                else {
+                    $proc = $null
+                    try {
+                        $proc = [System.Diagnostics.Process]::GetProcessById([int]$pidNum)
+                        $liveStart = $proc.StartTime.ToUniversalTime()
+                        $skew = [Math]::Abs(($liveStart - $createdUtc).TotalSeconds)
+                        if ($skew -le 2.0) {
+                            $hasHandle = ($proc.MainWindowHandle -ne [IntPtr]::Zero)
+                            $winTitle = if ($hasHandle) { [string]$proc.MainWindowTitle } else { $null }
+                            $windowObs = [pscustomobject]@{
+                                Status = if ($hasHandle) { 'MainWindowHandleObserved' } else { 'NoMainWindowHandle' }
+                                HasMainWindowHandle = $hasHandle
+                                MainWindowTitle = $winTitle
+                                CreationVerified = $true
+                                Notice = 'MainWindowHandle reflects live Win32 main-window presence for the matched PID/start time only; minimized, background, or hosted console windows do not establish user focus or visibility.'
+                            }
+                        }
+                        else {
+                            $windowObs = [pscustomobject]@{
+                                Status = 'Unavailable'
+                                HasMainWindowHandle = $null
+                                MainWindowTitle = $null
+                                CreationVerified = $false
+                                Notice = 'Live process at that PID does not match the sampled creation timestamp; possible PID reuse.'
+                            }
+                        }
+                    }
+                    catch {
+                        $windowObs = [pscustomobject]@{
+                            Status = 'Unavailable'
+                            HasMainWindowHandle = $null
+                            MainWindowTitle = $null
+                            CreationVerified = $false
+                            Notice = 'Live window state is unavailable (process exited or access denied).'
+                        }
+                    }
+                    finally {
+                        if ($null -ne $proc) { $proc.Dispose() }
+                    }
+                    $liveWindowCache[$cacheKey] = $windowObs
+                }
+            }
+        }
         [pscustomobject]@{
-            Id=$identity;Name=$name;ProcessId=Get-WIProperty $record ProcessId;CreationDate=Get-WIProperty $record CreationDate
-            ParentId=if($null -ne $relation){$relation.ParentId}else{$null};ParentProcessId=Get-WIProperty $record ParentProcessId
-            ParentName=if($null -ne $relation){$relation.ParentName}else{Get-WIProperty $record ParentProcessName}
+            Id=$identity;Name=$name;ProcessId=$pidVal;CreationDate=$createdVal
+            ParentId=if($null -ne $relation){$relation.ParentId}else{$null};ParentProcessId=if($null -ne $props['ParentProcessId']){$props['ParentProcessId'].Value}else{$null}
+            ParentName=if($null -ne $relation){$relation.ParentName}elseif($null -ne $props['ParentProcessName']){$props['ParentProcessName'].Value}else{$null}
             Confidence=$confidence;Reason=$launchReason;EvidenceIds=if($null -ne $relation){@($relation.EvidenceIds)}else{@(Get-WIHistoryEvidenceRefs -Record $record)}
             Visibility='Unknown';VisibilityReason='Process creation and console-host presence do not prove that a window was visible in the user session.'
-            CommandLine=Get-WIProperty $record CommandLine;State=Get-WIProperty $record State
+            MainWindowObservation=$windowObs
+            CommandLine=$cmdLine;State=if($null -ne $props['State']){$props['State'].Value}else{$null}
         }
     }
 }

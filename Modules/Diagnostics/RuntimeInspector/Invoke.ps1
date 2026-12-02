@@ -15,7 +15,7 @@ $outputFull=[IO.Path]::GetFullPath($OutputPath)
 $expectedDirectory=[IO.Path]::GetFullPath([string]$inputData.tempPath).TrimEnd('\','/')
 if(-not [IO.Path]::GetDirectoryName($outputFull).Equals($expectedDirectory,[StringComparison]::OrdinalIgnoreCase)){throw 'Module output must be in its assigned temp directory.'}
 $parameters=@{RunId=[string]$inputData.runId;ExecutionId=[string]$inputData.executionId}
-$allowed=@('View','Profile','Query','Sources','Port','ProjectRoots','Window','StartUtc','EndUtc','InputSnapshot','BeforePath','AfterPath','ProbeHost','ProbePort','Seconds','RecordId','ScriptPath','SrumCsvPath','SrumTimeBasis','MaxEvents','IncludePowerShell')
+$allowed=@('View','Profile','Query','Sources','Port','ProjectRoots','Window','StartUtc','EndUtc','InputSnapshot','BeforePath','AfterPath','ProbeHost','ProbePort','Seconds','RecordId','ScriptPath','SrumCsvPath','SrumTimeBasis','MaxEvents','IncludePowerShell','IncludeExtended')
 try {
     foreach($property in $inputData.parameters.PSObject.Properties) {
         if($property.Name -notin $allowed){throw 'Unknown Inspector module parameter.'}

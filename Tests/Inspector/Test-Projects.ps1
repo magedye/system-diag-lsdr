@@ -79,6 +79,28 @@ try{
     Assert-WI ($groups.Count -eq 2 -and (@($groups | Where-Object ProjectRoot -eq $projectOne)[0]).RecordIds.Count -eq 2) 'Application grouping uses scoped project ownership while preserving separate projects.'
     $key=& (Get-Module InspectorProjects) {param($row) Get-WIProcessKey -ProcessId $row.ProcessId -CreationDate $row.CreationDate -ComputerName $row.ComputerName -BootId $row.BootId} $rootOne
     Assert-WI ((@($bothRows | Where-Object RecordId -eq 'one-root')[0]).ProcessKey -eq $key) 'Project attribution reuses the historical engine canonical process identity.'
+
+    $flaggedPython = ConvertTo-WIProjectTestProcess 'python-flagged' 105 1 'python.exe' ('python.exe -u "'+$oneScript+'"')
+    $flaggedRows = @(Get-WIProjectAttribution -Records @($flaggedPython))
+    Assert-WI ($flaggedRows[0].Attribution -eq 'Direct' -and $flaggedRows[0].ProjectRoot -eq $projectOne) 'Interpreter attribution locates positional entry script after leading flags like -u.'
+
+    $gitCmd = ConvertTo-WIProjectTestProcess 'git-dash-c' 106 1 'git.exe' ('git.exe -C "'+$projectOne+'" status')
+    $npmCmd = ConvertTo-WIProjectTestProcess 'npm-prefix' 107 1 'npm.exe' ('npm.exe --prefix "'+$projectTwo+'" run dev')
+    $flagRows = @(Get-WIProjectAttribution -Records @($gitCmd, $npmCmd))
+    Assert-WI ($flagRows[0].Attribution -eq 'Direct' -and $flagRows[0].ProjectRoot -eq $projectOne -and $flagRows[0].WorkingDirectory -eq $projectOne -and $flagRows[0].WorkingDirectorySource -eq 'CommandLineFlag:-C') 'Uppercase -C flag provides safe direct attribution and directory evidence for CLI tools.'
+    Assert-WI ($flagRows[1].Attribution -eq 'Direct' -and $flagRows[1].ProjectRoot -eq $projectTwo -and $flagRows[1].WorkingDirectory -eq $projectTwo -and $flagRows[1].WorkingDirectoryConfidence -eq 'Probable') 'Prefix flag provides project attribution and probable working-directory evidence.'
+
+    $projMod = Get-Module InspectorProjects
+    Assert-WI ((& $projMod { Test-WIExecutableProjectHintEligible 'D:\APP\demo\.venv\Scripts\python.exe' }) -and -not (& $projMod { Test-WIExecutableProjectHintEligible 'C:\Windows\System32\cmd.exe' }) -and -not (& $projMod { Test-WIExecutableProjectHintEligible 'C:\Users\u\AppData\Local\Programs\Python\python.exe' })) 'Project-tree executables qualify as path hints while OS/AppData paths are excluded.'
+
+    $tcpActive = [pscustomobject]@{Kind='TCP';Id='TCP:127.0.0.1:8787:0.0.0.0:0:100:Listen';Name='TCP 8787';LocalAddress='127.0.0.1';LocalPort=8787;RemoteAddress='0.0.0.0';RemotePort=0;OwningProcess=100;State='Listen';ObservedAt='2026-12-02T12:01:00Z';CreationTime='2026-12-02T12:00:15Z';Source='Get-NetTCPConnection'}
+    $tcpStale = [pscustomobject]@{Kind='TCP';Id='TCP:127.0.0.1:8788:0.0.0.0:0:100:Listen';Name='TCP 8788';LocalAddress='127.0.0.1';LocalPort=8788;RemoteAddress='0.0.0.0';RemotePort=0;OwningProcess=100;State='Listen';ObservedAt='2026-12-02T11:59:00Z';CreationTime='2026-12-02T11:59:00Z';Source='Get-NetTCPConnection'}
+    $portRels = @(Get-WIProjectPortRelationships -Records @($rootOne, $flaggedPython, $tcpActive, $tcpStale) -Attributions @($bothRows | Where-Object RecordId -eq 'one-root'))
+    Assert-WI ($portRels.Count -eq 1 -and $portRels[0].LocalPort -eq 8787 -and $portRels[0].ProjectRoot -eq $projectOne -and $portRels[0].Confidence -eq 'Confirmed' -and -not $portRels[0].ActionEligible) 'Project-to-port correlation validates creation chronology and blocks stale/reused pre-creation sockets.'
+
+    $enrichedGroups = @(Get-WIApplicationGroups -Records @($gitCmd, $flaggedPython) -Attributions @($flagRows[0], $flaggedRows[0]) -PortRelationships $portRels)
+    $projGroup = @($enrichedGroups | Where-Object ProjectRoot -eq $projectOne)[0]
+    Assert-WI ($projGroup.GroupType -eq 'Project' -and $projGroup.ProcessCount -eq 2 -and $projGroup.WorkingDirectories -contains $projectOne) 'Enriched project family groups track member counts and safe working directories.'
 }finally{
     if(Test-Path -LiteralPath $projectFixtureRoot){Remove-Item -LiteralPath $projectFixtureRoot -Recurse -Force -ErrorAction Stop}
 }

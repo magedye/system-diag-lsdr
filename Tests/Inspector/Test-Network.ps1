@@ -59,3 +59,27 @@ if(-not (& $networkModule {Test-WIWindows})){
     $sampling=Get-WIProcessResources -Seconds 1
     Assert-WI ($sampling.Records.Count -eq 0 -and $sampling.Coverage[0].Status -eq 'Unsupported') 'Unsupported resource sampling has explicit coverage, not synthetic zero utilization.'
 }
+
+$ipScopes = @{
+    '0.0.0.0' = 'Unspecified'
+    '127.0.0.1' = 'Loopback'
+    '10.20.30.40' = 'PrivateRFC1918'
+    '172.16.1.2' = 'PrivateRFC1918'
+    '192.168.10.5' = 'PrivateRFC1918'
+    '100.64.5.6' = 'CarrierGradeNAT'
+    '169.254.8.9' = 'LinkLocal'
+    '1.1.1.1' = 'ExternalPublic'
+}
+foreach ($addrKey in $ipScopes.Keys) {
+    $actualScope = & $networkModule { param($ip) Get-WIIpDestinationScope -AddressText $ip } $addrKey
+    Assert-WI ($actualScope -eq $ipScopes[$addrKey]) ("Network destination scope maps $addrKey to $($ipScopes[$addrKey]).")
+}
+
+$liveEval = Get-WINetworkLiveTelemetryEvaluation
+Assert-WI ($liveEval.Kind -eq 'NetworkTelemetryCapability' -and -not $liveEval.Supported -and $liveEval.State -in @('Unavailable', 'Unsupported')) 'Live per-process byte measurement evaluation explicitly refuses inferred estimates.'
+if (& $networkModule { Test-WIWindows }) {
+    Assert-WI ($liveEval.EvaluatedMechanisms.Count -ge 4 -and $liveEval.Reason -eq 'ReliablePerProcessMeasurementUnavailable') 'Windows telemetry evaluation documents evaluated native ETW/API/SRUM constraints.'
+}
+
+$mappedDest = & $networkModule { param($r) Get-WIComparisonCoverageSource -Record $r -BeforeCoverage @{} -AfterCoverage @{} } ([pscustomobject]@{Kind='NetworkDestination';Source='Network.Destinations'})
+Assert-WI ($mappedDest -eq 'Network.Destinations') 'Comparison coverage maps new native network kinds to their coverage sources.'

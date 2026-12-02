@@ -162,3 +162,17 @@ scheduled-task persistence, internet download/speed tests, SQLite (post-MVP), GU
 
 Two required static safety checks: (1) no production file imports/references `Legacy/**`; (2) prohibited
 commands do not appear in diagnostic/remediation packages.
+
+## Execution Efficiency and Stall Prevention
+
+- Run unattended commands in non-interactive mode.
+- Apply explicit, proportionate timeouts to external processes, tests, builds, and benchmarks.
+- Detect stalled processes, unexpected interactive prompts, and tasks without meaningful progress.
+- Do not wait indefinitely for background operations.
+- Investigate the cause of a timeout before retrying.
+- Bound retries and avoid repeating unsuccessful operations without a material change.
+- Track child processes and safely terminate only task-owned processes when necessary.
+- Reuse valid verification evidence and prefer targeted regression tests during implementation.
+- Reserve comprehensive verification for material changes and final qualification.
+- Report timeouts, incomplete execution, and evidence gaps accurately.
+- Once acceptance criteria are satisfied, stop. Do not introduce unnecessary work or verification cycles.

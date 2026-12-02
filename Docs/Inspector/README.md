@@ -8,7 +8,7 @@ The original LSDR commands and JSON contract remain supported on Windows PowerSh
 | Check telemetry and available permissions | .\Inspect-Windows.ps1 -Mode Readiness -NoSave |
 | Query available history | .\Inspect-Windows.ps1 -Mode History -Window Last30Minutes -MaxEvents 2000 -NoSave |
 | Group processes by evidence-backed project | .\Inspect-Windows.ps1 -Mode Projects -ProjectRoots D:\APP -Format Object -NoSave |
-| Inspect passive network context | .\Inspect-Windows.ps1 -Mode Network -NoSave |
+| Inspect passive network context & telemetry capability | .\Inspect-Windows.ps1 -Mode Network -NoSave |
 | Import parsed SRUM | .\Inspect-Windows.ps1 -Mode Srum -SrumCsvPath D:\Cases\NetworkUsage.csv -NoSave |
 | Check extracted package contents | .\Inspect-Windows.ps1 -Mode Package |
 | Run legacy-compatible LSDR diagnostics | .\lsdr.ps1 -Action Scan -Profile Quick -Mode ReadOnly |
