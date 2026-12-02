@@ -1,0 +1,163 @@
+﻿<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Windows Inspector 1.1.0 — دليل التشغيل والتحقق</title>
+<style>
+:root{--ink:#172d42;--muted:#5e7288;--line:#dbe5ee;--paper:#fff;--bg:#edf2f7;--teal:#087c7a;--dark:#102d48;--amber:#a86c11}*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;color:var(--ink);background:var(--bg);font:16px/1.9 "Segoe UI",Tahoma,Arial,sans-serif}main{max-width:1180px;margin:auto;padding:30px 24px 60px}header{padding:42px;border-radius:24px;background:var(--dark);color:#fff;position:relative;margin-bottom:24px;border-top:5px solid #37c7bb}.eyebrow{direction:ltr;text-align:right;color:#92e3d9;font-size:13px;letter-spacing:1.6px}h1{font-size:40px;line-height:1.35;margin:15px 0}header p{max-width:870px;color:#d8e6f1;margin:10px 0}.tags{display:flex;gap:9px;flex-wrap:wrap;margin-top:22px}.tag{font-size:12px;border:1px solid #52718a;padding:3px 11px;border-radius:20px;background:#1d3d58}.tag.ready{border-color:#42b6a8;color:#a5f2e5}nav{display:flex;gap:9px;flex-wrap:wrap;margin:20px 0 28px}nav a{background:#fff;border:1px solid var(--line);padding:7px 14px;border-radius:9px;text-decoration:none;color:var(--ink);font-size:14px}a{color:#056c8e;text-underline-offset:3px}section{background:var(--paper);border:1px solid var(--line);padding:28px 32px;border-radius:16px;margin:0 0 22px}h2{font-size:25px;margin:0 0 13px;line-height:1.5}h3{font-size:18px;margin:24px 0 8px;color:#145570}p{margin:9px 0}.muted{color:var(--muted)}.notice,.note{padding:15px 19px;border-right:4px solid var(--amber);background:#fff6e1;border-radius:9px;margin:18px 0}.note{border-color:var(--teal);background:#edf8f6}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}.tile{padding:19px;border:1px solid var(--line);border-radius:12px;background:#f9fbfd}.tile h3{margin:0 0 5px}.number{display:inline-block;direction:ltr;font-size:12px;font-weight:700;color:var(--teal);background:#e0f2ef;border-radius:7px;padding:2px 9px;margin-left:7px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;margin:13px 0;font-size:14px}th,td{text-align:right;vertical-align:top;padding:12px 13px;border-bottom:1px solid var(--line)}th{background:#eef4f8;white-space:nowrap}code,pre,.ltr{direction:ltr;unicode-bidi:embed}code{font:13px/1.8 Consolas,"Cascadia Mono",monospace;background:#eef3f7;padding:2px 5px;border-radius:5px;overflow-wrap:anywhere}pre{unicode-bidi:plaintext;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;background:#102b43;color:#e4f1fa;border-radius:10px;padding:17px 20px;font:13px/1.85 Consolas,"Cascadia Mono",monospace;margin:13px 0}pre code{padding:0;background:transparent;color:inherit}ol,ul{padding-right:24px;margin:12px 0}li{padding:3px 0}strong{font-weight:650}details{border:1px solid var(--line);border-radius:10px;padding:13px 17px;margin-top:12px}summary{cursor:pointer;font-weight:650;color:#19526e}.small{font-size:13px}.footer{color:var(--muted);padding:6px 12px}.pill{font-size:12px;border-radius:5px;padding:2px 7px;background:#e6f2f5;color:#145570;white-space:nowrap}@media(max-width:700px){main{padding:15px 12px 35px}header{padding:26px 23px}h1{font-size:29px}section{padding:22px 19px}.grid{grid-template-columns:1fr}table{font-size:13px}th,td{padding:9px}}@media print{body{background:white}main{max-width:none;padding:0}header{background:white;color:var(--ink);border:1px solid var(--line);border-top:4px solid var(--teal)}header p,.eyebrow{color:var(--muted)}.tag{color:var(--ink);background:#fff;border-color:var(--line)}nav{display:none}section{break-inside:avoid}pre{background:#f3f6f8;color:#173149;border:1px solid var(--line)}details{break-inside:avoid}}
+</style>
+</head>
+<body><main>
+<header>
+<div class="eyebrow">WINDOWS INSPECTOR · 1.1.0 · LSDR CORE</div>
+<h1>افهم ما يعمل،<br>ومصدره وحدود ما تعرفه عنه.</h1>
+<p>أداة محلية لاستكشاف Windows، والتحقيق في تاريخ العمليات والطرفيات، وربط النشاط بالمشاريع والتطبيقات، مع نتائج مهيكلة يستطيع الإنسان والوكيل البرمجي مراجعتها.</p>
+<div class="tags"><span class="tag ready">استكشاف وتحقيق للقراءة فقط</span><span class="tag">واجهة طرفية + JSON</span><span class="tag">حزمة تطوير للتحقق المحلي</span><span class="tag">لا اعتماد على Python أو نموذج ذكاء اصطناعي</span></div>
+</header>
+<nav aria-label="فهرس الدليل"><a href="#start">التشغيل الأول</a><a href="#menu">القائمة</a><a href="#evidence">فهم الأدلة</a><a href="#projects">إسناد المشاريع</a><a href="#automation">الأتمتة</a><a href="#signing">التوقيع</a><a href="#acceptance">التحقق</a><a href="#limits">الحدود</a></nav>
+
+<section id="start">
+<h2>ابدأ بنسخة منفصلة وتحقق من الحزمة</h2>
+<p>استخرج الحزمة في مجلد جديد؛ احتفظ بمجلد <code>WindowsInspector-v1.0.0</code> السابق. أصبح الإصدار 1.1 واجهة تحقيق فوق نواة <code>system-diag-lsdr</code> الفعلية، بوحدة تشخيص مسجلة ومشغّل معزول ثابت قابل للتوقيع.</p>
+<div class="notice"><strong>إذا كانت السياسة الفعالة AllSigned:</strong> انتقل إلى قسم <a href="#signing">التوقيع</a> أولًا. الحزمة لا تخفّض سياسة التنفيذ ولا تضيف شهادات إلى مخزن الثقة. ملفات هذه النسخة تحتاج توقيعًا محليًا بالشهادة المعتمدة لديك قبل تشغيلها تحت هذه السياسة.</div>
+<p>من PowerShell داخل مجلد الحزمة:</p>
+<pre><code>.\Tools\Test-WindowsInspectorPackage.ps1 -PackageRoot .
+.\Inspect-Windows.ps1</code></pre>
+<p>الأمر الأول يفحص سلامة الملفات وحالة التوقيع المتاحة؛ الأمر الثاني يفتح القائمة. لبدء تحقيق مباشر منذ الإقلاع:</p>
+<pre><code>.\Inspect-Windows.ps1 -Mode History -Window Boot -Format Json
+
+.\Inspect-Windows.ps1 -Mode Search -Query NextDNS -Format Json
+
+.\Inspect-Windows.ps1 -Mode Projects -ProjectRoots D:\APP -Format Json</code></pre>
+<p class="muted">الاختبار الفعلي مطلوب على Windows PowerShell 5.1 وPowerShell 7. تشغّل النواة الوحدة في عملية معزولة تستخدم المسار المطلق للمشغّل المطابق للصدفة المستدعية؛ تبقى نتيجة كل إصدار وسياق صلاحيات مستقلة.</p>
+</section>
+
+<section id="menu">
+<h2>ثمانية أقسام رئيسية، والوظائف التفصيلية داخلها</h2>
+<p>تم تنظيم التصور الواسع في قوائم فرعية. لا تظهر خيارات مؤجلة لخط أساس مستمر أو سياسات منع أو واجهة System Tray داخل قائمة هذا الإصدار.</p>
+<div class="grid">
+<div class="tile"><h3><span class="number">01</span>لوحة الملخص</h3><p>عدد السجلات والعمليات، إسناد المشاريع، البنود التي تحتاج مراجعة وفجوات التغطية. قياس الموارد متاح بطلب مستقل.</p></div>
+<div class="tile"><h3><span class="number">02</span>استكشاف النظام</h3><p>العمليات والطرفيات والتشغيل التلقائي والمهام والخدمات والتطبيقات التقليدية والمنافذ وDNS، مع بحث وفحص نصوص الأوامر.</p></div>
+<div class="tile"><h3><span class="number">03</span>التاريخ والطرفيات والتكرار</h3><p>الأحداث، والخط الزمني، وشجرة العمليات، وتكرار التنفيذ وطلبات إعادة التشغيل، ومصدر الطرفية وفق الأدلة المتاحة.</p></div>
+<div class="tile"><h3><span class="number">04</span>المشاريع وعائلات التطبيقات</h3><p>إسناد كل عملية إلى مشروع بدرجة معلنة، وتجميع مرتبط بالدليل، واستعراض العلاقات دون دمج عام لكل نسخ Node أو Python.</p></div>
+<div class="tile"><h3><span class="number">05</span>الشبكة والموارد</h3><p>المحوّلات والمسارات وDNS، ومرشح مالك المنفذ، وعينة CPU والذاكرة، واختبار TCP عند طلب هدف صريح، ورصد مستقبلي محدود للعمليات.</p></div>
+<div class="tile"><h3><span class="number">06</span>المقارنة والتقارير</h3><p>تصدير HTML وJSON وCSV، وفتح نتيجة محفوظة، ومقارنة لقطتين يدويًا ضمن نطاق وتغطية قابلين للمقارنة.</p></div>
+<div class="tile"><h3><span class="number">07</span>الجاهزية والتوقيع</h3><p>قابلية قراءة السجلات، والفجوات، وسلامة جرد الحزمة، وحالة التوقيعات وثقة الناشر عند توفر أدلتها.</p></div>
+<div class="tile"><h3><span class="number">08</span>الإدارة المحكومة</h3><p>الوصول إلى مسار LSDR المعتمد للموافقة والتدقيق والتحقق، أو فتح إعدادات Windows للتطبيقات والتشغيل التلقائي.</p></div>
+</div>
+<div class="note"><strong>حد الإدارة:</strong> لم تُنقل عمليات الإيقاف والحذف وتعديل الخدمات من محرك v1.0 المنفصل إلى وحدات التشخيص الجديدة. بقيت النسخة السابقة محفوظة؛ الإدارة في الحزمة الجديدة تتبع ضوابط النواة المعتمدة. فتح صفحة إعدادات أو عرض اقتراح لا يُسجَّل على أنه إزالة أو إصلاح مكتمل.</div>
+</section>
+
+<section id="evidence">
+<h2>اقرأ النتيجة مع تغطيتها</h2>
+<p>تعتمد الأداة على ما سجله Windows فعلًا: أحداث Security، وSysmon إن كان موجودًا، وسجل مجدول المهام، وأحداث الخدمات، وسجلات PowerShell المتاحة عند طلبها. لا يمكن استعادة حدث لم يُسجَّل أو لم يعد محفوظًا.</p>
+<div class="table-wrap"><table><thead><tr><th>حالة النتيجة</th><th>المعنى العملي</th></tr></thead><tbody>
+<tr><td><code>Complete</code></td><td>اكتمل المصدر ضمن النطاق المعلن؛ لا يعني ذلك تغطية كل نشاط النظام أو كل الحسابات.</td></tr>
+<tr><td><code>Partial</code></td><td>توجد بيانات مع فجوة أو حد أو صلاحية ناقصة؛ افحص <code>evidenceGaps</code>.</td></tr>
+<tr><td><code>Unavailable</code></td><td>تعذر الحصول على الدليل. لا تحوِّل هذا إلى استنتاج بأن النشاط لم يحدث.</td></tr>
+<tr><td><code>Unsupported</code></td><td>المصدر أو القدرة غير مدعومين في البيئة الحالية.</td></tr>
+<tr><td>لا توجد أحداث مطابقة</td><td>نتيجة مرتبطة بالفترة والمرشح والصلاحيات والاحتفاظ بالسجلات؛ ليست وصفًا مطلقًا لتاريخ الجهاز.</td></tr>
+</tbody></table></div>
+<h3>الفترة الزمنية</h3>
+<p>الافتراضي آخر 30 دقيقة. تتوفر فترات أقصر وأطول، ومنذ الإقلاع، وفترة مخصصة. يحاول خيار الإقلاع استخدام وقت الإقلاع المقروء؛ إذا تعذر ذلك يُظهر فجوة وتوصيفًا للبديل. لا يُفترض وقت تسجيل الدخول من أقدم عملية Explorer أو من أي حدث 4624؛ عند غياب السياق الصحيح استخدم وقتًا معلومًا وفترة مخصصة.</p>
+<pre><code>.\Inspect-Windows.ps1 -Mode History -Window Custom `
+    -StartUtc '2026-12-02T11:10:00Z' `
+    -EndUtc   '2026-12-02T11:20:00Z' `
+    -MaxEvents 2000 -Format Json</code></pre>
+<p class="muted">الأوقات في العقد والتقارير بصيغة UTC أو بصيغة تتضمن إزاحة واضحة. النافذة الواحدة محدودة؛ قسّم التحقيق الطويل إلى فترات مناسبة. الحد العددي قد يجعل التقرير جزئيًا بدلًا من الادعاء بأنه سجل كامل.</p>
+<h3>مثال HP Audio Analytics</h3>
+<p>إذا ظهر أمر متكرر لإيقاف الخدمة وتشغيلها، تعرض الأداة عدد الملاحظات والفواصل وسبب التصنيف. هذا يثبت وجود الطلب المسجل. نجاح إعادة التشغيل، واستمرار الدورة بعد النافذة، وسببها الجذري مسائل مستقلة تحتاج أدلة إضافية.</p>
+</section>
+
+<section id="projects">
+<h2>متى تنتمي العملية إلى مشروع؟</h2>
+<div class="table-wrap"><table><thead><tr><th>الإسناد</th><th>الدليل المطلوب</th><th>الحد</th></tr></thead><tbody>
+<tr><td><code>Direct</code><br>مباشر</td><td>دليل على مجلد عمل مرصود أو مسار تشغيل صريح وغير ملتبس، مع جذر مشروع محلي معلوم.</td><td>وجود <code>.git</code> أو <code>package.json</code> وحده لا يكفي.</td></tr>
+<tr><td><code>ScopedInheritance</code><br>موروث ضمن نطاق</td><td>عملية أصل مرتبطة بالمشروع، مع تحقق هوية إنشائها وترتيب الزمن، ودون عبور حد عام.</td><td>يتوقف عند Explorer ومضيفي النظام والمتصفحات، وتُرفض الأدلة المتعارضة.</td></tr>
+<tr><td><code>Inferred</code> / <code>Unknown</code><br>محتمل أو غير معلوم</td><td>قرينة غير كافية أو بيانات متعارضة/ناقصة، مثل سجل مساحة عمل قديم.</td><td>لا يمنح هذا إغلاقًا جماعيًا أو صلاحية حذف أو حكمًا أمنيًا.</td></tr>
+</tbody></table></div>
+<p>تحتوي العلاقات على مستوى ثقة وسبب ومراجع أدلة. لا تُعاد استخدام هوية عملية سابقة لمجرد أن Windows أعاد تخصيص رقم PID نفسه. تستخدم الهوية وقت الإنشاء وسياق الجهاز والإقلاع، أو معرّف Sysmon عند توفره.</p>
+<p class="muted">قراءة مجلد العمل الحالي من ذاكرة العملية عبر PEB ليست ضمن هذه الحزمة. قد يتوفر مجلد مسجّل بواسطة Sysmon عند الإنشاء؛ وتبقى القيمة غير المتاحة مجهولة. كما أن بيانات <code>workspaceStorage</code> ليست إثباتًا بأن المشروع مفتوح الآن.</p>
+</section>
+
+<section id="automation">
+<h2>نفس النتيجة للإنسان والوكيل</h2>
+<p>الوضع البرمجي يعيد كائنًا واحدًا. يبقى عقد LSDR الخارجي بالإصدار <code>1.0</code>؛ وتحمل <code>extensions.inspector</code> امتداد Inspector بالإصدار <code>1.1</code>. تجتمع فيه البيانات، والتغطية، ومراجع الأدلة، وفجواتها، وتحذيرات الحجب.</p>
+<pre><code>.\Inspect-Windows.ps1 -Mode Scan -Format Json
+
+$result = .\Inspect-Windows.ps1 -Mode Projects `
+    -ProjectRoots D:\APP -Format Object
+
+$result.extensions.inspector.data.projects
+$result.extensions.inspector.evidenceGaps
+
+.\Inspect-Windows.ps1 -Mode Report -OutputDirectory D:\Tools\Inspector-Reports</code></pre>
+<p>للمقارنة اليدوية:</p>
+<pre><code>.\Inspect-Windows.ps1 -Mode Compare `
+    -BeforePath D:\Tools\Inspector-Reports\before.json `
+    -AfterPath  D:\Tools\Inspector-Reports\after.json</code></pre>
+<p>يلزم تطابق الجهاز والنطاق وتغطية المصدر. فقدان الوصول إلى مهمة في اللقطة الثانية لا يعني حذفها. تغيير محتوى ملف تقرير محفوظ أو إعدادات النطاق يؤثر في قابلية المقارنة؛ التقرير يوضح الحالات غير القابلة للحسم.</p>
+<details><summary>حقول مهمة للمستهلك البرمجي</summary><p><code>executionStatus</code> لحالة التنفيذ، و<code>dataQuality</code> لجودة البيانات. توجد النتائج داخل <code>data.records</code>، والعلاقات داخل <code>data.relationships</code>، وإسناد المشاريع داخل <code>data.projects</code>، والنتائج التشخيصية داخل <code>findings</code>. ثقة التشخيص ليست هي تصنيف إسناد المشروع. لا تستخدم غياب الصفوف شرطًا للحذف أو الإيقاف.</p></details>
+<div class="notice"><strong>حد الحجب:</strong> تُحذف حقول الأوامر والمحتوى الخام من التصدير، ويُنقح النص المعروض من الأسرار المعروفة. قد تبقى المسارات والهويات وعناوين الشبكة، ولا يمكن مطابقة كل اسم سر اعتباطي. راجع التقرير قبل مشاركته.</div>
+</section>
+
+<section id="signing">
+<h2>التوقيع مع الاحتفاظ بسياسة AllSigned</h2>
+<p>تتولى أداة التوقيع الملفات الموجودة في قائمة الحزمة فقط، باستخدام بصمة شهادة توقيع كود موجودة ومعتمدة لديك. لا تنشئ شهادة ولا تنقل مفتاحًا خاصًا ولا تعدّل <code>TrustedPublisher</code>. يجب أن يكون المشغّل الثابت <code>Core/ModuleHost.ps1</code> والوحدات والسكربتات وملفات البيانات التنفيذية ضمن التوقيع.</p>
+<ol>
+<li>تحقق من الحزمة ومصدرها، وراجع أداتي <code>Tools/Test-WindowsInspectorPackage.ps1</code> و<code>Tools/Sign-WindowsInspector.ps1</code>.</li>
+<li>إذا كانت AllSigned فعالة، وقّع هاتين الأداتين أولًا بالطريقة التفاعلية المعتمدة الموجودة لديك. هذه خطوة تمهيد لأن أداة غير موقعة لا تستطيع أن تبدأ بتوقيع نفسها تحت تلك السياسة.</li>
+<li>شغّل المعاينة بالبصمة الدقيقة، ثم نفّذ التوقيع المحلي وراجع النتيجة. إذا لم تكن الشهادة أو ثقتها جاهزة، عالج السبب عبر الإجراء المعتمد بدل تغيير سياسة النظام.</li>
+</ol>
+<pre><code>$thumbprint = '&lt;40-character existing certificate thumbprint&gt;'
+
+.\Tools\Sign-WindowsInspector.ps1 -PackageRoot . `
+    -Thumbprint $thumbprint -Preview
+
+.\Tools\Sign-WindowsInspector.ps1 -PackageRoot . `
+    -Thumbprint $thumbprint -Confirm
+
+.\Tools\Test-WindowsInspectorPackage.ps1 -PackageRoot . `
+    -ExpectedThumbprint $thumbprint -RequireSignatures</code></pre>
+<p>يظل <code>PACKAGE-MANIFEST.json</code> سجلّ البايتات الأصلية. بعد التوقيع، يسجّل <code>SIGNED-MANIFEST.json</code> التجزئات الجديدة. لا تعدّل ملفًا موقعًا ثم تتجاهل تغير تجزئته. إذا طلبت ختمًا زمنيًا من خدمة معتمدة، تحقق من وجوده فعلًا في النتيجة.</p>
+<p class="muted">مطابقة SHA-256 تثبت اتساق البايتات مع القائمة المحلية. صلاحية التوقيع، وثقة الناشر، وسلامة السلوك، وجاهزية التشغيل أحكام مختلفة؛ لا يحل أحدها محل الآخر.</p>
+</section>
+
+<section id="acceptance">
+<h2>التحقق قبل اعتماد التشغيل</h2>
+<p>تجد نتائج الاختبارات التي نُفذت فعلًا في <code>TEST-RESULTS.json</code>. لا تُعتبر اختبارات المنطق والبيانات المصطنعة أو فحص الصياغة بديلًا عن موفري Windows الحقيقيين. حالة هذه الحزمة تطويرية للتحقق المحلي، وليست إعلان جاهزية إنتاجية.</p>
+<div class="table-wrap"><table><thead><tr><th>الدفعة</th><th>حد الإتمام</th></tr></thead><tbody>
+<tr><td>01 — الأساس</td><td>الجاهزية، والعقد الموحد، وحجب الأسرار، وهوية العمليات، وأدوات التوقيع والتحقق، مع نتائج سلبية واضحة.</td></tr>
+<tr><td>02 — التحقيق</td><td>إسناد المشاريع، والشجرة، والتكرار، والطرفيات، والسياق المرتبط بالمنافذ، مع فصل المعلومة عن الاستنتاج.</td></tr>
+<tr><td>03 — العرض والقبول</td><td>لوحة الملخص والتقارير ومقارنة اللقطات والشبكة عند الطلب، واجتياز الحالات المرجعية مع بيان الاختبارات غير المنفذة.</td></tr>
+</tbody></table></div>
+<p>أداة التحقق التالية تفحص الحزمة، وتعيد اختبارات الصياغة والبيانات المصطنعة في الصدفة الحالية، ثم تجمع الجاهزية والمخزون والتاريخ والمشاريع والشبكة الساكنة وعينة موارد قصيرة. تكتب نتائج منقحة في مجلد محلي تختاره:</p>
+<pre><code>.\Tools\Test-WindowsInspectorOnWindows.ps1 `
+    -OutputDirectory D:\Tools\Inspector-Validation-PS51-User `
+    -ProjectRoots D:\APP</code></pre>
+<p>كررها صراحةً من PowerShell 7 في مجلد نتائج مختلف إن كان مثبتًا. الأداة لا ترفع صلاحياتها ولا تختبر إصدارًا آخر تلقائيًا؛ تستخدم العمليات المعزولة المعتادة لتنفيذ الوحدات. لا تفعّل السجلات أو اختبار اتصال شبكي تلقائيًا. يسجل <code>WINDOWS-VALIDATION-SUMMARY.json</code> السياق والنتائج، ويميّز <code>ObservedWithGaps</code> من الفشل.</p>
+<p><strong>للعمل عبر وكيل محلي:</strong> استخدم ملف <code>Agent-Windows-Validation.txt</code>. يطلب نتائج فعلية لحالات HP Audio Analytics وHermes وSQLChat وLM Studio وOpenVPN وNextDNS متى وجدت، ويمنع تشغيل التطبيقات لمجرد جعل الاختبار ينجح.</p>
+<p class="muted">عدم مشاهدة التطبيق في البيانات لا يثبت غيابه. لا تشغّل <code>lms ps</code> ضمن فحص ساكن لأنه قد يوقظ خدمة LM Studio؛ الأداة تعتمد على الملاحظات الموجودة.</p>
+</section>
+
+<section id="limits">
+<h2>حدود مفيدة عند تفسير النتائج</h2>
+<ul>
+<li>وجود عملية في الخلفية أو غيابها عن System Tray لا يحددان إن كانت ضارة أو غير مصرح بها.</li>
+<li>وجود <code>conhost.exe</code> أو <code>WindowsTerminal.exe</code> لا يثبت أن نافذة ظهرت للمستخدم. مؤشر مقبض النافذة الرئيسية ليس مسحًا لكل النوافذ أو الأيقونات.</li>
+<li>استهلاك CPU المعروض في قسم الموارد مبني على عينة حية؛ لا يُنشأ استهلاك تاريخي تخميني من سجل إنشاء العمليات. وقد تتشارك العمليات صفحات الذاكرة نفسها.</li>
+<li>نجاح اتصال TCP لا يثبت نجاح HTTPS أو جاهزية التطبيق أو سرعة الإنترنت. التوجيه وDNS لا يتغيران ضمن الاستكشاف.</li>
+<li>جرد التطبيقات يشمل إدخالات التثبيت التقليدية التي أمكن قراءتها؛ لا يشمل تلقائيًا كل حزم Appx أو WSL أو الحاويات أو البرامج المحمولة.</li>
+<li>البحث عن NextDNS يصف المصادر المحلية المغطاة؛ لا يثبت إزالة إعداداته من المتصفح أو الراوتر أو خدمة خارجية.</li>
+<li>السبب الجذري واستمرار التكرار ونجاح طلب إعادة التشغيل تبقى غير محسومة إذا لم تكف الأدلة.</li>
+</ul>
+<p>للتفاصيل الهندسية: <code>Docs/Inspector/ARCHITECTURE.md</code>. ولمصفوفة القبول: <code>Docs/Inspector/ACCEPTANCE.md</code>. لا تحتاج هذه الصفحة إلى اتصال أو مكتبة خارجية.</p>
+</section>
+<footer class="footer small">Windows Inspector 1.1.0 · دليل الحزمة العربية · المصدر التشغيلي والاختبارات هما المرجع عند وجود فرق في الوصف. احتفظ بالتقرير والتجزئة وسياق التحقق معًا عند مراجعة النتيجة.</footer>
+<section><h2>استيراد استخدام الشبكة من SRUM</h2><p>اختر «Import parsed SRUM CSV» من قائمة الشبكة، أو نفّذ الأمر التالي على ملف CSV محلّل مسبقاً.</p><pre>.\Inspect-Windows.ps1 -Mode Srum -SrumCsvPath D:\Cases\NetworkUsage.csv -NoSave</pre><p>يعرض التقرير البايتات المرسلة والمستقبلة ومصدر الملف وبصمته، ويحتفظ بمعرّفات التطبيقات غير المحسومة. تدخل الأوقات المعروفة في التجميع اليومي والساعي بتوقيت UTC. لا يتطلب الاستيراد تشغيل جامع شبكة أو تعديل إعدادات Windows.</p><p>معالجة ذاكرة Windows Update المؤقتة والاستعادة التلقائية غير متاحتين في المرشح لحين تأهيل مسار آمن لاستعادة الحالة.</p></section>
+<section><h2>الجرد عند الطلب ومقارنة اللقطات</h2>
+<p>تُفتح قائمة الاكتشاف دون جمع مسبق. اختر فئة مثل التطبيقات المثبتة أو العمليات، ثم استخدم N وP للتنقّل، أو اختر رقماً لعرض التفاصيل. يعمل البحث العام عبر مصادر الاكتشاف، بينما يرشّح خيار S بيانات الرصد الحالي. يعيد خيار R جمع الرصد المحدد.</p>
+<p>تقارن الأداة لقطتين عند تطابق المضيف ونطاق الجمع، وتربط كل تغيير بتغطية مصدره. يحتفظ التحليل المستورد بنطاق اللقطة الأصلية عند توفره. راجع سجل التأهيل المرفق لحالة تحقق Windows والتوقيع والمعالجة.</p></section>
+</main></body></html>

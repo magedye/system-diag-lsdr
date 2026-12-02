@@ -7,6 +7,7 @@
     them against the schema, and provides the trusted module inventory.
 #>
 Set-StrictMode -Version Latest
+Import-Module (Join-Path $PSScriptRoot 'Security.psm1') -ErrorAction Stop
 
 function Get-LsdrModuleBasePath {
     <#
@@ -56,6 +57,7 @@ function Read-LsdrTrustedModulesData {
     param()
 
     $trustPath = Get-LsdrTrustedModulesPath
+    if (-not (Test-LsdrPathSafe -Path $trustPath -MustExist)) { throw 'The trusted module registry path is unsafe.' }
     $tokens = $null
     $parseErrors = $null
     $ast = [System.Management.Automation.Language.Parser]::ParseFile(
@@ -243,6 +245,11 @@ function Test-LsdrModuleManifest {
         }
     }
 
+    if ($Kind -eq 'Remediation' -and $null -ne $Manifest.PSObject.Properties['enabled'] -and
+        $Manifest.enabled -isnot [bool]) {
+        $errors.Add('Remediation enabled must be a JSON boolean.')
+    }
+
     # Validate timeout (diagnostics cap at 600s per module-manifest.schema.json;
     # remediations may run up to 7200s per remediation-manifest.schema.json)
     $maxTimeoutSeconds = if ($Kind -eq 'Diagnostic') { 600 } else { 7200 }
@@ -266,7 +273,9 @@ function Get-LsdrModuleRegistry {
     [OutputType([object[]])]
     param(
         [ValidateSet('Diagnostic', 'Remediation', 'All')]
-        [string]$Kind = 'All'
+        [string]$Kind = 'All',
+
+        [string]$RequestedModuleId
     )
 
     $registry = [System.Collections.Generic.List[object]]::new()
@@ -274,12 +283,16 @@ function Get-LsdrModuleRegistry {
 
     foreach ($moduleKind in $kinds) {
         $basePath = Get-LsdrModuleBasePath -Kind $moduleKind
-        if (-not (Test-Path -LiteralPath $basePath)) {
+        if (-not (Test-LsdrPathSafe -Path $basePath -MustExist)) {
             continue
         }
 
         # Discover module directories
-        $moduleDirs = Get-ChildItem -Path $basePath -Directory
+        $trustedIds = Get-LsdrTrustedModuleIds -Kind $moduleKind
+        $folders = @{}
+        foreach ($id in $trustedIds) { if (-not $RequestedModuleId -or $id -eq $RequestedModuleId) { $folders[($id -split '\.')[-1]] = $id } }
+        $moduleDirs = Get-ChildItem -LiteralPath $basePath -Directory -ErrorAction Stop |
+            Where-Object { $folders.ContainsKey($_.Name) -and -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) }
 
         foreach ($dir in $moduleDirs) {
             # Reject Legacy paths (safety check)
@@ -289,12 +302,14 @@ function Get-LsdrModuleRegistry {
             }
 
             $manifestPath = Join-Path $dir.FullName 'module.json'
-            if (-not (Test-Path -LiteralPath $manifestPath)) {
+            if (-not (Test-LsdrPathSafe -Path $manifestPath -ApprovedRoot $basePath -MustExist)) {
                 continue
             }
 
             try {
-                $content = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8
+                $manifestFile = Get-Item -LiteralPath $manifestPath -ErrorAction Stop
+                if ($manifestFile.PSIsContainer -or $manifestFile.Length -gt 131072) { throw 'Manifest is not a bounded JSON file.' }
+                $content = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 -ErrorAction Stop
                 $manifest = $content | ConvertFrom-Json
             }
             catch {
@@ -308,19 +323,25 @@ function Get-LsdrModuleRegistry {
                 continue
             }
 
-            # Verify entry point exists
-            $entryPointPath = Join-Path $dir.FullName $manifest.entryPoint
-            if (-not (Test-Path -LiteralPath $entryPointPath)) {
-                Write-Warning "Entry point not found: $entryPointPath"
+            $moduleId = if ($moduleKind -eq 'Diagnostic') { $manifest.moduleId } else { $manifest.remediationId }
+            if ($moduleId -ne $folders[$dir.Name] -or $manifest.entryPoint -ne 'Invoke.ps1') {
+                Write-Warning "Module identity or entry point does not match its installed package: $($dir.Name)"
                 continue
             }
-
-            $moduleId = if ($moduleKind -eq 'Diagnostic') { $manifest.moduleId } else { $manifest.remediationId }
-
-            # Trust check: only modules listed in TrustedModules.psd1 are discoverable
-            if (-not (Test-LsdrModuleTrusted -ModuleId $moduleId -Kind $moduleKind)) {
-                Write-Warning "Module is not in the trusted registry, rejected: $moduleId"
+            $entryPointPath = Join-Path $dir.FullName 'Invoke.ps1'
+            if (-not (Test-LsdrPathSafe -Path $entryPointPath -ApprovedRoot $basePath -MustExist) -or
+                -not (Test-Path -LiteralPath $entryPointPath -PathType Leaf)) {
+                Write-Warning "Module entry point is missing or unsafe: $($dir.Name)"
                 continue
+            }
+            if ($moduleKind -eq 'Remediation') {
+                $verifyPath = Join-Path $dir.FullName 'Verify.ps1'
+                if ($manifest.verificationEntryPoint -ne 'Verify.ps1' -or
+                    -not (Test-LsdrPathSafe -Path $verifyPath -ApprovedRoot $basePath -MustExist) -or
+                    -not (Test-Path -LiteralPath $verifyPath -PathType Leaf)) {
+                    Write-Warning "Remediation verification entry point is missing or unsafe: $($dir.Name)"
+                    continue
+                }
             }
 
             $registry.Add([PSCustomObject]@{
@@ -340,7 +361,9 @@ function Get-LsdrModuleRegistry {
         }
     }
 
-    return $registry.ToArray()
+    # The leading comma prevents Windows PowerShell 5.1 from unrolling a
+    # single-element array to a scalar, which breaks `.Count` under StrictMode.
+    return ,$registry.ToArray()
 }
 
 function Get-LsdrModuleById {
@@ -355,14 +378,15 @@ function Get-LsdrModuleById {
         [string]$ModuleId
     )
 
-    $registry = Get-LsdrModuleRegistry
-    $module = $registry | Where-Object { $_.ModuleId -eq $ModuleId } | Select-Object -First 1
+    $kind = if ($ModuleId -like 'LSDR.DIAG.*') { 'Diagnostic' } elseif ($ModuleId -like 'LSDR.REM.*') { 'Remediation' } else { 'All' }
+    $registry = Get-LsdrModuleRegistry -Kind $kind -RequestedModuleId $ModuleId
+    $matches = @($registry | Where-Object { $_.ModuleId -eq $ModuleId })
 
-    if ($null -eq $module) {
+    if ($matches.Count -ne 1) {
         throw "Module not found in registry: $ModuleId"
     }
 
-    return $module
+    return $matches[0]
 }
 
 function Get-LsdrTrustedRegistryHash {

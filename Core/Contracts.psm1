@@ -10,7 +10,7 @@ Set-StrictMode -Version Latest
 
 # Contract version constant
 $script:ContractVersion = '1.0'
-$script:ProductVersion = '0.1.0'
+$script:ProductVersion = '0.2.0'
 
 function Get-LsdrContractVersion {
     <#
@@ -242,6 +242,7 @@ function New-LsdrExecutionResult {
     .SYNOPSIS
         Creates a new execution result object with required fields.
     #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Factory function returns an in-memory object; no system state is changed.')]
     [CmdletBinding()]
     [OutputType([PSCustomObject])]
     param(
@@ -306,6 +307,7 @@ function New-LsdrFinding {
     .SYNOPSIS
         Creates a new diagnostic finding object.
     #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Factory function returns an in-memory object; no system state is changed.')]
     [CmdletBinding()]
     [OutputType([PSCustomObject])]
     param(
@@ -385,6 +387,7 @@ function New-LsdrMetric {
     .SYNOPSIS
         Creates a new metric object.
     #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Factory function returns an in-memory object; no system state is changed.')]
     [CmdletBinding()]
     [OutputType([PSCustomObject])]
     param(
@@ -435,6 +438,7 @@ function New-LsdrEvidence {
     .SYNOPSIS
         Creates a new evidence item.
     #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Factory function returns an in-memory object; no system state is changed.')]
     [CmdletBinding()]
     [OutputType([PSCustomObject])]
     param(
@@ -557,6 +561,7 @@ function New-LsdrRemediationResult {
     .SYNOPSIS
         Creates a new remediation result object with all contract-required fields.
     #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Factory function returns an in-memory object; no system state is changed.')]
     [CmdletBinding()]
     [OutputType([PSCustomObject])]
     param(

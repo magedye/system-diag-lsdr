@@ -18,7 +18,7 @@ function Show-LsdrBanner {
     param()
 
     Write-Host ''
-    Write-Host '  LSDR Toolkit v0.1.0 - Local System Diagnostic and Remediation' -ForegroundColor Cyan
+    Write-Host '  LSDR Toolkit v0.2.0 - Local System Diagnostic and Remediation' -ForegroundColor Cyan
     Write-Host '  Local-first | No telemetry | No network dependency' -ForegroundColor DarkGray
     Write-Host ''
 }

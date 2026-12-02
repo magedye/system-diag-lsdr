@@ -36,7 +36,10 @@ if (-not $isAllowed) {
 }
 else {
     try {
-        $service = Get-Service -Name $target -ErrorAction Stop
+        if ([Management.Automation.WildcardPattern]::ContainsWildcardCharacters($target)) { throw 'Service identity must be exact.' }
+        $matches = @(Get-Service -Name $target -ErrorAction Stop | Where-Object Name -IEQ $target)
+        if ($matches.Count -ne 1) { throw 'Service identity is ambiguous or unavailable.' }
+        $service = $matches[0]
         $running = ($service.Status -eq 'Running')
         $checks.Add([PSCustomObject]@{ description = "Service '$target' is Running"; passed = $running })
         if (-not $running) {

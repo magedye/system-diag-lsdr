@@ -151,4 +151,61 @@ Describe 'Storage Module' {
             } | Should -Throw
         }
     }
+
+    Context 'Get-LsdrRunHistory PS5.1 array-unrolling regression' {
+        It 'Returns an empty array (not $null) when no Runs directory exists' {
+            $dataRoot = Join-Path $TestDrive 'history-empty'
+            $runs = Get-LsdrRunHistory -DataRoot $dataRoot -MaxResults 50
+
+            $null -eq $runs | Should -BeFalse
+            $runs -is [System.Array] | Should -BeTrue
+            $runs.Count | Should -Be 0
+        }
+
+        It 'Returns an array with Count 1 for a single run' {
+            $dataRoot = Join-Path $TestDrive 'history-one'
+            $runDir = Join-Path $dataRoot 'Runs\2026\08\single-run'
+            $null = New-Item -ItemType Directory -Path $runDir -Force
+            $manifestPath = Join-Path $runDir 'run.json'
+            [PSCustomObject]@{
+                runId        = '11111111-1111-1111-1111-111111111111'
+                startedAtUtc = [System.DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+                action       = 'Scan'
+                profile      = 'Quick'
+                status       = 'Completed'
+            } | ConvertTo-Json | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+
+            $runs = Get-LsdrRunHistory -DataRoot $dataRoot -MaxResults 50
+
+            $runs -is [System.Array] | Should -BeTrue
+            $runs.Count | Should -Be 1
+            $runs[0].runId | Should -Be '11111111-1111-1111-1111-111111111111'
+        }
+
+        It 'Returns an array with Count 3 for multiple runs, newest first' {
+            $dataRoot = Join-Path $TestDrive 'history-many'
+            $runsPath = Join-Path $dataRoot 'Runs\2026\08'
+            $ids = @('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'cccccccc-cccc-cccc-cccc-cccccccccccc')
+            for ($i = 0; $i -lt $ids.Count; $i++) {
+                $runDir = Join-Path $runsPath "run-$i"
+                $null = New-Item -ItemType Directory -Path $runDir -Force
+                $manifestPath = Join-Path $runDir 'run.json'
+                [PSCustomObject]@{
+                    runId        = $ids[$i]
+                    startedAtUtc = [System.DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+                    action       = 'Scan'
+                    profile      = 'Quick'
+                    status       = 'Completed'
+                } | ConvertTo-Json | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+                # Make the files have distinct, descending ages (newest first)
+                (Get-Item -LiteralPath $manifestPath).LastWriteTimeUtc = [System.DateTime]::UtcNow.AddMinutes(-$i)
+            }
+
+            $runs = Get-LsdrRunHistory -DataRoot $dataRoot -MaxResults 50
+
+            $runs -is [System.Array] | Should -BeTrue
+            $runs.Count | Should -Be 3
+            $runs[0].runId | Should -Be 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+        }
+    }
 }

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": "1.0",
+  "version": "1.1.0",
+  "commonPorts": [80,443,1234,1433,1521,3000,3001,3306,4200,5000,5001,5173,5174,5432,5672,6379,8000,8001,8080,8081,9000,9001,9200,9300,27017,27018,30000],
+  "terminalNames": ["powershell.exe","pwsh.exe","cmd.exe","WindowsTerminal.exe","conhost.exe","OpenConsole.exe","wscript.exe","cscript.exe","bash.exe","wsl.exe"],
+  "pageSize": 20,
+  "watchSeconds": 30,
+  "protectedProcessNames": ["system","registry","smss.exe","csrss.exe","wininit.exe","winlogon.exe","lsass.exe","services.exe","svchost.exe","explorer.exe","dwm.exe","fontdrvhost.exe","audiodg.exe","secure system","memory compression","msmpeng.exe","mssense.exe"],
+  "protectedServiceNames": ["RpcSs","DcomLaunch","RpcEptMapper","EventLog","PlugPlay","Power","SamSs","LSM","ProfSvc","gpsvc","Winmgmt","Schedule","WinDefend","WdNisSvc","Sense","MpsSvc","BFE","Dhcp","Dnscache","NlaSvc","nsi","Netlogon","LanmanWorkstation","CryptSvc"]
+}

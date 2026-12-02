@@ -682,6 +682,7 @@ function New-LsdrCorrelationFinding {
     .SYNOPSIS
         Creates a correlation finding from the LSDR.CORRELATION module.
     #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Factory function returns an in-memory finding object; no system state is changed.')]
     [CmdletBinding()]
     [OutputType([PSCustomObject])]
     param(

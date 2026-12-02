@@ -4,7 +4,7 @@
     # Modules listed here are trusted without additional signing requirements.
 
     SchemaVersion = '1.0'
-    ProductVersion = '0.1.0'
+    ProductVersion = '0.2.0'
 
     TrustedDiagnosticModules = @(
         'LSDR.DIAG.Snapshot'
@@ -18,6 +18,7 @@
         'LSDR.DIAG.DriverPnp'
         'LSDR.DIAG.SecurityPosture'
         'LSDR.DIAG.WindowsUpdate'
+        'LSDR.DIAG.RuntimeInspector'
     )
 
     TrustedRemediationModules = @(

@@ -4,19 +4,22 @@
     Packages the LSDR Toolkit product (not the dev workspace) into a
     distributable ZIP and records its SHA-256 hash.
 .DESCRIPTION
-    Includes only the files needed to run the product: Core/, Modules/,
-    Profiles/, Rules/, Schemas/, Scenarios/, Templates/ (if populated),
-    lsdr.ps1, and config.default.json. Excludes Legacy/, Tests/, Tools/,
-    the quarantined reference scripts, the source ZIPs, and repository/dev
-    documentation - none of that ships with the product.
+    Packages the shared LSDR core, Inspector, and controlled verification tools.
 .PARAMETER OutputDirectory
     Where to write the release ZIP and manifest (default: .\dist).
+.PARAMETER AllowDirtyTree
+    Skip the default check that requires a clean Git working tree. Not
+    recommended for release builds.
 .EXAMPLE
     .\Tools\Build-Release.ps1
 #>
 [CmdletBinding()]
 param(
-    [string]$OutputDirectory = (Join-Path $PSScriptRoot '..\dist')
+    [string]$OutputDirectory = (Join-Path $PSScriptRoot '..\dist'),
+
+    [switch]$AllowDirtyTree,
+
+    [string]$QualificationEvidencePath
 )
 
 Set-StrictMode -Version Latest
@@ -29,95 +32,130 @@ Import-Module (Join-Path $corePath 'Contracts.psm1') -Force
 $productVersion = Get-LsdrProductVersion
 $buildTimestampUtc = [System.DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
 
-$includePaths = @('Core', 'Modules', 'Profiles', 'Rules', 'Schemas', 'Scenarios', 'Templates', 'lsdr.ps1', 'config.default.json') |
-    ForEach-Object { Join-Path $repoRoot $_ } |
-    Where-Object { Test-Path -LiteralPath $_ }
-
-$stagingDir = Join-Path $OutputDirectory "staging-$productVersion"
-if (Test-Path -LiteralPath $stagingDir) {
-    Remove-Item -LiteralPath $stagingDir -Recurse -Force
+# Require a clean source tree for reproducible release builds.
+$gitStatus = git -C $repoRoot status --porcelain 2>$null
+if (-not $AllowDirtyTree -and -not [string]::IsNullOrWhiteSpace($gitStatus)) {
+    throw "The working tree is not clean. Commit or stash changes before building a release, or use -AllowDirtyTree. Dirty files:`n$gitStatus"
 }
-$null = New-Item -ItemType Directory -Path $stagingDir -Force
-if (-not (Test-Path -LiteralPath $OutputDirectory)) {
-    $null = New-Item -ItemType Directory -Path $OutputDirectory -Force
+$commitSha = (git -C $repoRoot rev-parse HEAD 2>$null).Trim()
+if ([string]::IsNullOrWhiteSpace($commitSha)) {
+    throw 'Unable to determine the current Git commit SHA.'
 }
 
-$fileCount = 0
-foreach ($path in $includePaths) {
-    $item = Get-Item -LiteralPath $path
-    if ($item.PSIsContainer) {
-        $files = @(Get-ChildItem -LiteralPath $path -Recurse -File -ErrorAction SilentlyContinue)
-        if ($files.Count -eq 0) {
-            continue
+$includePaths = @(
+    'Core', 'Modules', 'Profiles', 'Rules', 'Schemas', 'Scenarios', 'Templates',
+    'Config/inspector.json', 'lsdr.ps1', 'Inspect-Windows.ps1', 'config.default.json',
+    'README-AR.html', 'LICENSE', 'Docs/Inspector', 'Docs/Post-MVP-Integration.md',
+    'Tests/Inspector', 'Tools/Sign-WindowsInspector.ps1', 'Tools/Test-WindowsInspectorPackage.ps1',
+    'Tools/Test-WindowsInspectorOnWindows.ps1'
+)
+
+Import-Module (Join-Path $corePath 'Security.psm1') -Force
+$OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
+if (-not (Test-LsdrPathSafe -Path $OutputDirectory)) { throw 'Output must be a safe local directory.' }
+$null = [IO.Directory]::CreateDirectory($OutputDirectory)
+$zipPath = Join-Path $OutputDirectory "LSDR-$productVersion.zip"
+$manifestPath = Join-Path $OutputDirectory "LSDR-$productVersion.manifest.json"
+if ((Test-Path -LiteralPath $zipPath) -or (Test-Path -LiteralPath $manifestPath)) {
+    throw 'The release already exists in this output directory. Select a new directory.'
+}
+$stagingDir = Join-Path $OutputDirectory ('staging-' + [guid]::NewGuid().ToString('N'))
+$null = [IO.Directory]::CreateDirectory($stagingDir)
+try {
+    $fileCount = 0
+    $tracked = @(git --literal-pathspecs -C $repoRoot ls-files --stage -- @includePaths)
+    if ($LASTEXITCODE -ne 0 -or $tracked.Count -eq 0) { throw 'Could not read the tracked release file inventory.' }
+    foreach ($record in $tracked) {
+        if ($record -notmatch '^100(?:644|755) [a-f0-9]+ 0\t([A-Za-z0-9_. /-]+)$') {
+            throw 'Unsupported file type, path, or unresolved index entry in the release inventory.'
         }
-        $destRoot = Join-Path $stagingDir $item.Name
-        foreach ($file in $files) {
-            $relative = $file.FullName.Substring($item.FullName.Length).TrimStart('\', '/')
-            $destPath = Join-Path $destRoot $relative
-            $destDir = Split-Path $destPath -Parent
-            if (-not (Test-Path -LiteralPath $destDir)) {
-                $null = New-Item -ItemType Directory -Path $destDir -Force
-            }
-            Copy-Item -LiteralPath $file.FullName -Destination $destPath -Force
-            $fileCount++
+        $relativePath = $Matches[1]
+        if ([IO.Path]::GetFileName($relativePath) -eq '.gitkeep') { continue }
+        $source = Join-Path $repoRoot $relativePath
+        $destination = Join-Path $stagingDir $relativePath
+        if (-not (Test-LsdrPathSafe -Path $source -ApprovedRoot $repoRoot -MustExist) -or
+            -not (Test-Path -LiteralPath $source -PathType Leaf)) {
+            throw "Release source is missing or unsafe: $relativePath"
         }
-    }
-    else {
-        Copy-Item -LiteralPath $item.FullName -Destination (Join-Path $stagingDir $item.Name) -Force
+        $null = [IO.Directory]::CreateDirectory((Split-Path $destination -Parent))
+        Copy-Item -LiteralPath $source -Destination $destination -ErrorAction Stop
         $fileCount++
     }
-}
 
-# Two required static safety checks, re-verified at package time (see AGENTS.md):
-# (1) no staged file references Legacy/**, (2) no prohibited commands are present.
-Import-Module (Join-Path $corePath 'Security.psm1') -Force
-$stagedFiles = Get-ChildItem -LiteralPath $stagingDir -Recurse -File -Include '*.ps1', '*.psm1', '*.psd1'
-$violations = [System.Collections.Generic.List[string]]::new()
-foreach ($file in $stagedFiles) {
-    $content = Get-Content -LiteralPath $file.FullName -Raw
+    # Two required static safety checks, re-verified at package time (see AGENTS.md):
+    # (1) no staged file references Legacy/**, (2) no prohibited commands are present.
+    $stagedFiles = Get-ChildItem -LiteralPath $stagingDir -Recurse -File -Include '*.ps1', '*.psm1', '*.psd1' |
+        Where-Object { -not $_.FullName.StartsWith((Join-Path $stagingDir 'Tests') + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) }
+    $violations = [System.Collections.Generic.List[string]]::new()
+    foreach ($file in $stagedFiles) {
+        $content = Get-Content -LiteralPath $file.FullName -Raw
 
-    # TrustedModules.psd1 legitimately declares 'Legacy/**' as its own ExcludedPaths value
-    if ($content -match 'Legacy[/\\]' -and $file.Name -ne 'TrustedModules.psd1') {
-        $violations.Add("Legacy reference in $($file.FullName)")
-    }
+        # TrustedModules.psd1 legitimately declares 'Legacy/**' as its own ExcludedPaths value
+        if ($content -match 'Legacy[/\\]' -and $file.Name -ne 'TrustedModules.psd1') {
+            $violations.Add("Legacy reference in $($file.FullName)")
+        }
 
-    # Security.psm1 legitimately contains these strings as detection patterns, not usage
-    if ($file.Name -ne 'Security.psm1') {
-        $prohibited = Test-LsdrProhibitedCommand -Content $content
-        if (-not $prohibited.IsClean) {
-            $violations.Add("Prohibited command in $($file.FullName): $($prohibited.Violations -join ', ')")
+        # Security.psm1 legitimately contains these strings as detection patterns, not usage
+        if ($file.Name -ne 'Security.psm1') {
+            $prohibited = Test-LsdrProhibitedCommand -Content $content
+            if (-not $prohibited.IsClean) {
+                $violations.Add("Prohibited command in $($file.FullName): $($prohibited.Violations -join ', ')")
+            }
         }
     }
+    if ($violations.Count -gt 0) {
+        throw "Release packaging safety check failed:`n$($violations -join "`n")"
+    }
+
+    if ($QualificationEvidencePath) {
+        $evidence = [IO.Path]::GetFullPath($QualificationEvidencePath)
+        if (-not (Test-LsdrPathSafe -Path $evidence -MustExist) -or -not (Test-Path -LiteralPath $evidence -PathType Leaf)) {
+            throw 'Qualification evidence must be a safe local JSON file.'
+        }
+        $null = Get-Content -LiteralPath $evidence -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop
+        Copy-Item -LiteralPath $evidence -Destination (Join-Path $stagingDir 'QUALIFICATION.json')
+        $fileCount++
+    }
+    $records = @(
+        Get-ChildItem -LiteralPath $stagingDir -Recurse -File | Sort-Object FullName | ForEach-Object {
+            [pscustomobject]@{
+                path = $_.FullName.Substring($stagingDir.Length + 1).Replace('\', '/')
+                sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+                sizeBytes = $_.Length
+            }
+        }
+    )
+    $packageManifest = [pscustomobject]@{
+        schemaVersion = '1.0'; productVersion = $productVersion; commitSha = $commitSha
+        signingState = 'UnsignedBuild'; builtAtUtc = $buildTimestampUtc; files = $records
+    }
+    $packageManifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $stagingDir 'PACKAGE-MANIFEST.json') -Encoding UTF8
+    $fileCount++
+    $zipName = [IO.Path]::GetFileName($zipPath)
+    Compress-Archive -Path (Join-Path $stagingDir '*') -DestinationPath $zipPath -CompressionLevel Optimal
+    $zipHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $zipInfo = Get-Item -LiteralPath $zipPath
+
+    $manifest = [PSCustomObject]@{
+        productVersion    = $productVersion
+        commitSha         = $commitSha
+        sourceTreeDirty   = -not [string]::IsNullOrWhiteSpace($gitStatus)
+        buildTimestampUtc = $buildTimestampUtc
+        zipFileName       = $zipName
+        sha256            = $zipHash
+        sizeBytes         = $zipInfo.Length
+        fileCount         = $fileCount
+        includedPaths     = @($includePaths)
+    }
+
+    $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+
 }
-if ($violations.Count -gt 0) {
-    Remove-Item -LiteralPath $stagingDir -Recurse -Force
-    throw "Release packaging safety check failed:`n$($violations -join "`n")"
+finally {
+    if (Test-LsdrPathSafe -Path $stagingDir -ApprovedRoot $OutputDirectory -MustExist) {
+        [IO.Directory]::Delete($stagingDir, $true)
+    }
 }
-
-$zipName = "LSDR-$productVersion.zip"
-$zipPath = Join-Path $OutputDirectory $zipName
-if (Test-Path -LiteralPath $zipPath) {
-    Remove-Item -LiteralPath $zipPath -Force
-}
-Compress-Archive -Path (Join-Path $stagingDir '*') -DestinationPath $zipPath -CompressionLevel Optimal
-
-$zipHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
-$zipInfo = Get-Item -LiteralPath $zipPath
-
-$manifest = [PSCustomObject]@{
-    productVersion    = $productVersion
-    buildTimestampUtc = $buildTimestampUtc
-    zipFileName       = $zipName
-    sha256            = $zipHash
-    sizeBytes         = $zipInfo.Length
-    fileCount         = $fileCount
-    includedTopLevel  = @($includePaths | ForEach-Object { Split-Path $_ -Leaf })
-}
-
-$manifestPath = Join-Path $OutputDirectory "LSDR-$productVersion.manifest.json"
-$manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
-
-Remove-Item -LiteralPath $stagingDir -Recurse -Force
 
 Write-Output "Release built: $zipPath"
 Write-Output "SHA-256: $zipHash"

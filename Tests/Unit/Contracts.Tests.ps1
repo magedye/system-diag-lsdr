@@ -12,8 +12,8 @@ Describe 'Contracts Module' {
     }
 
     Context 'Get-LsdrProductVersion' {
-        It 'Returns version 0.1.0' {
-            Get-LsdrProductVersion | Should -Be '0.1.0'
+        It 'Returns version 0.2.0' {
+            Get-LsdrProductVersion | Should -Be '0.2.0'
         }
     }
 

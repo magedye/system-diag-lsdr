@@ -28,6 +28,7 @@
     "license"
   ],
   "properties": {
+    "enabled": { "type": "boolean", "description": "Allows an installed remediation to be declared unavailable before approval or execution." },
     "schemaVersion": {
       "const": "1.0"
     },

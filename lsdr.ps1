@@ -1727,7 +1727,32 @@ switch ($Action) {
 
     'Maintenance' {
         Show-LsdrBanner
+        $dataRoot = Get-LsdrCliDataRoot -OverridePath $DataPath
+        $config = Get-LsdrEffectiveConfig -DataRoot $dataRoot
+
         Write-Host '  Running retention maintenance...' -ForegroundColor Cyan
+        $maintenanceResult = Invoke-LsdrMaintenance -DataRoot $dataRoot -Config $config -WhatIf:$lsdrPreviewRequested
+
+        Write-Host "  Runs pruned:        $($maintenanceResult.prunedRuns)" -ForegroundColor DarkGray
+        Write-Host "  Audit files pruned: $($maintenanceResult.prunedAuditFiles)" -ForegroundColor DarkGray
+        Write-Host "  Temp dirs pruned:   $($maintenanceResult.prunedTempDirs)" -ForegroundColor DarkGray
+        Write-Host "  Bytes reclaimed:    $($maintenanceResult.bytesReclaimed)" -ForegroundColor DarkGray
+        if ($maintenanceResult.errors.Count -gt 0) {
+            Write-Host "  Errors:             $($maintenanceResult.errors.Count)" -ForegroundColor Yellow
+            foreach ($err in @($maintenanceResult.errors)) {
+                Write-Host "    [$($err.code)] $($err.path): $($err.message)" -ForegroundColor Yellow
+            }
+        }
         Write-Host '  Maintenance complete.' -ForegroundColor Green
+
+        $auditPath = Join-Path $dataRoot 'Audit'
+        Write-LsdrAuditEntry -AuditPath $auditPath -Action 'Maintenance' -Target $dataRoot -RiskLevel 'None' `
+            -Result 'Completed' -Mode $Mode -IsElevated (Test-LsdrElevation) -Details @{
+                prunedRuns       = $maintenanceResult.prunedRuns
+                prunedAuditFiles = $maintenanceResult.prunedAuditFiles
+                prunedTempDirs   = $maintenanceResult.prunedTempDirs
+                bytesReclaimed   = $maintenanceResult.bytesReclaimed
+                errorCount       = $maintenanceResult.errors.Count
+            } | Out-Null
     }
 }

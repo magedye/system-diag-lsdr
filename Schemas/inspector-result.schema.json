@@ -1,0 +1,280 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lsdr.local/schemas/inspector-result.schema.json",
+  "title": "Windows Inspector 1.1 compatible LSDR result",
+  "allOf": [
+    {
+      "$ref": "execution-result.schema.json"
+    },
+    {
+      "type": "object",
+      "required": [
+        "extensions"
+      ],
+      "properties": {
+        "metrics": {
+          "type": "array",
+          "items": {
+            "$ref": "metric.schema.json"
+          },
+          "maxItems": 20000
+        },
+        "extensions": {
+          "type": "object",
+          "required": [
+            "inspector"
+          ],
+          "properties": {
+            "inspector": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "schemaVersion",
+                "productVersion",
+                "view",
+                "query",
+                "host",
+                "data",
+                "coverage",
+                "evidenceGaps",
+                "evidence",
+                "redaction"
+              ],
+              "properties": {
+                "schemaVersion": {
+                  "const": "1.1"
+                },
+                "productVersion": {
+                  "const": "1.1.0"
+                },
+                "view": {
+                  "type": "string"
+                },
+                "query": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "host": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "data": {
+                  "type": "object",
+                  "required": [
+                    "records"
+                  ],
+                  "properties": {
+                    "records": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "maxItems": 100000
+                    },
+                    "contextRecords": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "maxItems": 100000
+                    },
+                    "relationships": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "maxItems": 100000
+                    },
+                    "projects": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "maxItems": 100000
+                    },
+                    "applications": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "maxItems": 100000
+                    },
+                    "repetitions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "maxItems": 100000
+                    },
+                    "serviceRestarts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "maxItems": 100000
+                    },
+                    "terminals": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "maxItems": 100000
+                    },
+                    "network": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "maxItems": 100000
+                    },
+                    "comparison": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "inspection": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "resources": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "dashboard": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "exports": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "package": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "coverage": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "Source",
+                      "Status",
+                      "Count",
+                      "Message"
+                    ],
+                    "properties": {
+                      "Source": {
+                        "type": "string"
+                      },
+                      "Status": {
+                        "enum": [
+                          "Complete",
+                          "Partial",
+                          "Unavailable",
+                          "Unsupported"
+                        ]
+                      },
+                      "Count": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "Message": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "maxItems": 1000
+                },
+                "evidenceGaps": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  },
+                  "maxItems": 1000
+                },
+                "evidence": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "evidence.schema.json"
+                  },
+                  "maxItems": 100000
+                },
+                "redaction": {
+                  "type": "object",
+                  "required": [
+                    "applied",
+                    "rawContentOmitted",
+                    "encodedPayloadsOmitted",
+                    "method",
+                    "warnings"
+                  ],
+                  "properties": {
+                    "applied": {
+                      "const": true
+                    },
+                    "rawContentOmitted": {
+                      "const": true
+                    },
+                    "encodedPayloadsOmitted": {
+                      "const": true
+                    },
+                    "method": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "maxItems": 100
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "findings": {
+          "type": "array",
+          "maxItems": 20000,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "finding.schema.json"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "evidence": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "evidence.schema.json"
+                    },
+                    "maxItems": 10000
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
