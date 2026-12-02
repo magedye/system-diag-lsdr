@@ -165,14 +165,21 @@ function Get-WINetworkContext {
                 }
                 'IPConfiguration' {
                     foreach ($cfg in @(Get-NetIPConfiguration -ErrorAction Stop)) {
+                        $cProps = $cfg.PSObject.Properties
                         $ifIdx = [int]$cfg.InterfaceIndex
-                        $ipv4List = @($cfg.IPv4Address | ForEach-Object { [string]$_.IPAddress })
-                        $ipv6List = @($cfg.IPv6Address | ForEach-Object { [string]$_.IPAddress })
-                        $gw4 = @($cfg.IPv4DefaultGateway | ForEach-Object { [string]$_.NextHop })
-                        $gw6 = @($cfg.IPv6DefaultGateway | ForEach-Object { [string]$_.NextHop })
-                        $dnsAddrs = @($cfg.DNSServer | ForEach-Object { @($_.ServerAddresses) })
-                        $profName = if ($null -ne $cfg.NetProfile) { [string]$cfg.NetProfile.Name } else { $null }
-                        $profCat = if ($null -ne $cfg.NetProfile) { [string]$cfg.NetProfile.NetworkCategory } else { $null }
+                        $v4 = if ($null -ne $cProps['IPv4Address'] -and $null -ne $cProps['IPv4Address'].Value) { @($cProps['IPv4Address'].Value) } else { @() }
+                        $v6 = if ($null -ne $cProps['IPv6Address'] -and $null -ne $cProps['IPv6Address'].Value) { @($cProps['IPv6Address'].Value) } else { @() }
+                        $g4 = if ($null -ne $cProps['IPv4DefaultGateway'] -and $null -ne $cProps['IPv4DefaultGateway'].Value) { @($cProps['IPv4DefaultGateway'].Value) } else { @() }
+                        $g6 = if ($null -ne $cProps['IPv6DefaultGateway'] -and $null -ne $cProps['IPv6DefaultGateway'].Value) { @($cProps['IPv6DefaultGateway'].Value) } else { @() }
+                        $dnsObj = if ($null -ne $cProps['DNSServer'] -and $null -ne $cProps['DNSServer'].Value) { @($cProps['DNSServer'].Value) } else { @() }
+                        $ipv4List = @(foreach ($a in $v4) { if ($null -ne $a -and $null -ne $a.PSObject.Properties['IPAddress']) { [string]$a.IPAddress } })
+                        $ipv6List = @(foreach ($a in $v6) { if ($null -ne $a -and $null -ne $a.PSObject.Properties['IPAddress']) { [string]$a.IPAddress } })
+                        $gw4 = @(foreach ($g in $g4) { if ($null -ne $g -and $null -ne $g.PSObject.Properties['NextHop']) { [string]$g.NextHop } })
+                        $gw6 = @(foreach ($g in $g6) { if ($null -ne $g -and $null -ne $g.PSObject.Properties['NextHop']) { [string]$g.NextHop } })
+                        $dnsAddrs = @(foreach ($d in $dnsObj) { if ($null -ne $d -and $null -ne $d.PSObject.Properties['ServerAddresses'] -and $null -ne $d.ServerAddresses) { @($d.ServerAddresses) } })
+                        $netProf = if ($null -ne $cProps['NetProfile']) { $cProps['NetProfile'].Value } else { $null }
+                        $profName = if ($null -ne $netProf -and $null -ne $netProf.PSObject.Properties['Name']) { [string]$netProf.Name } else { $null }
+                        $profCat = if ($null -ne $netProf -and $null -ne $netProf.PSObject.Properties['NetworkCategory']) { [string]$netProf.NetworkCategory } else { $null }
                         $records.Add([pscustomobject]@{
                             Kind = 'NetworkIPConfiguration'; Id = ('ipcfg|' + $ifIdx); Name = [string]$cfg.InterfaceAlias
                             Source = 'Network.IPConfiguration'; ObservedAt = $observed; State = if ($gw4.Count -gt 0 -or $gw6.Count -gt 0) { 'Routed' } else { 'LocalOnlyOrNoGateway' }
@@ -285,14 +292,18 @@ function Get-WINetworkContext {
                         if ($scope -notin @('Unspecified', 'Loopback')) {
                             $dKey = '{0}|{1}|{2}' -f $remAddr, $remPort, $owningPid
                             if (-not $destSummary.ContainsKey($dKey)) {
-                                $hints = if ($null -ne $cacheByData -and $cacheByData.ContainsKey($remAddr)) { @($cacheByData[$remAddr]) } else { @() }
+                                [string[]]$hints = @()
+                                if ($null -ne $cacheByData -and $cacheByData.ContainsKey($remAddr)) {
+                                    $hints = @(foreach ($hName in $cacheByData[$remAddr]) { [string]$hName })
+                                }
+                                $hintBasisText = if ($hints.Count -gt 0) { 'SharedHostDnsCacheHintOnly' } else { 'None' }
                                 $destSummary[$dKey] = [ordered]@{
                                     Kind = 'NetworkDestination'; Id = ('dest|' + $dKey); Name = ($remAddr + ':' + $remPort)
                                     Source = 'Network.Destinations'; ObservedAt = $observed; State = [string]$conn.State
                                     RemoteAddress = $remAddr; RemotePort = $remPort; DestinationScope = $scope
                                     OwningProcess = $owningPid; ProcessName = $procName; ProcessPath = $procPath; ProcessCreationDate = $procCreated
                                     ConnectionCount = 0; States = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
-                                    DnsCacheHints = $hints; HintBasis = if ($hints.Count -gt 0) { 'SharedHostDnsCacheHintOnly' } else { 'None' }
+                                    DnsCacheHints = $hints; HintBasis = $hintBasisText
                                     ByteVolumeStatus = 'NotMeasuredAtProcessLevel'
                                     ByteVolumeReason = 'Socket snapshots reflect endpoint state only; per-process byte totals are not inferred.'
                                 }
