@@ -6,3 +6,6 @@
 
 # Never apply text conversion to authoritative/package archives.
 *.zip binary
+/Reference export-ignore
+/Legacy export-ignore
+/Docs/Qualification export-ignore
