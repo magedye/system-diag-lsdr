@@ -45,7 +45,7 @@ if ([string]::IsNullOrWhiteSpace($commitSha)) {
 $includePaths = @(
     'Core', 'Modules', 'Profiles', 'Rules', 'Schemas', 'Scenarios', 'Templates',
     'Config/inspector.json', 'lsdr.ps1', 'Inspect-Windows.ps1', 'config.default.json',
-    'README-AR.html', 'LICENSE', 'Docs/Inspector', 'Docs/Post-MVP-Integration.md',
+    'README-AR.html', 'LICENSE', 'NOTICE.md', 'Docs/Inspector', 'Docs/Post-MVP-Integration.md',
     'Tests/Inspector', 'Tools/Sign-WindowsInspector.ps1', 'Tools/Test-WindowsInspectorPackage.ps1',
     'Tools/Test-WindowsInspectorOnWindows.ps1'
 )

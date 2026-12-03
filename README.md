@@ -491,5 +491,4 @@ this README describes what the current code actually does.
 
 ## License
 
-No `LICENSE` file is present in this repository. Do not assume redistribution
-or modification rights until the project owner adds an explicit license.
+The owner-controlled LSDR Toolkit and Windows Inspector source is available under the [MIT License](LICENSE). Archived references and quarantined input remain subject to their own rights. See [distribution notices](NOTICE.md) for package exclusions and signing trust requirements.

@@ -31,7 +31,7 @@ The importer accepts up to 8 MiB, 20,000 rows and 6,000 aggregation buckets. It 
 
 ## Source and artifact custody
 
-The canonical Git repository is shared by the original checkout at D:\APP\LSDR\lsdr and the authorized integration worktree at D:\APP\LSDR\lsdr-post-mvp. The latter checks out feature/inspector-integration and is the source for candidate builds. The local main checkout preserves the Owner's existing edits. Release artifacts are written under the canonical checkout's dist directory. The manifest identifies the exact source commit. Signing stages an extracted distribution and produces separately verified post-signing bytes.
+The canonical source is [magedye/system-diag-lsdr](https://github.com/magedye/system-diag-lsdr). Release manifests identify the exact source commit and record the package hashes. Signing produces a separately verified signed manifest. See the package LICENSE and NOTICE.md for redistribution scope and signing trust requirements.
 
 ## Release and signing
 
