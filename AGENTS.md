@@ -132,9 +132,13 @@ without the specified disposable Windows VM evidence.
 
 ## Coding conventions specific to this project
 
-- Windows PowerShell 5.1 syntax only; avoid PS7-only operators/APIs. English identifiers, help, enums, and
-  contract fields. UTF-8 source. `#requires -Version 5.1`; do **not** use `#requires -RunAsAdministrator`
-  for diagnostics that can degrade gracefully.
+- Windows PowerShell 5.1 syntax only; avoid PS7-only operators/APIs. English-only runtime interfaces and outputs:
+  all interactive menus, prompts, Dashboard labels, findings, warnings, errors, recommendations, console
+  tables, and HTML/JSON/CSV/text reports must use clear, consistent English (while preserving original OS
+  messages, application names, file paths, and source evidence in their original language when required;
+  separate localized documentation such as `README-AR.html` may remain outside runtime code). English
+  identifiers, help, enums, and contract fields. UTF-8 source. `#requires -Version 5.1`; do **not** use
+  `#requires -RunAsAdministrator` for diagnostics that can degrade gracefully.
 - `Set-StrictMode -Version Latest`; no global mutable state — pass a read-only runtime context explicitly.
 - Approved `Verb-Noun` names, `[CmdletBinding()]`, typed/validated parameters and parameter sets at public
   boundaries. Remediation entry points use `SupportsShouldProcess`. Never accept `ScriptBlock` from config/user.

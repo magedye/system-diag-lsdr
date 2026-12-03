@@ -232,7 +232,7 @@ function Get-WIDiagnostics {
     }
     foreach ($coverage in @(Get-WIProperty $Snapshot Coverage @())) {
         if ((Get-WIProperty $coverage Status 'Unavailable') -ne 'Complete') {
-            & $add 'Warning' 'INCOMPLETE_COVERAGE' 'فحص غير مكتمل' ('{0}: {1}' -f (Get-WIProperty $coverage Source ''), (Get-WIProperty $coverage Message '')) $null 'Unavailable data is not evidence that no matching component exists.'
+            & $add 'Warning' 'INCOMPLETE_COVERAGE' 'Incomplete evidence coverage' ('{0}: {1}' -f (Get-WIProperty $coverage Source ''), (Get-WIProperty $coverage Message '')) $null 'Unavailable data is not evidence that no matching component exists.'
         }
     }
     $targetGroups = @{}
@@ -243,25 +243,25 @@ function Get-WIDiagnostics {
             if (-not $command) { $command = [string](Get-WIProperty $record ValueData '') }
             $target = [string](Get-WIProperty $record TargetPath '')
             if ([string]::IsNullOrWhiteSpace($command.Trim().Trim('"')) -and [string]::IsNullOrWhiteSpace($target)) {
-                & $add 'Warning' 'EMPTY_STARTUP' 'إدخال تشغيل تلقائي فارغ' 'الإدخال موجود لكن هدف تشغيله غير محدد. راجع تفاصيله قبل تعطيله.' $record 'Empty command and target in the collected startup record.'
+                & $add 'Warning' 'EMPTY_STARTUP' 'Empty startup entry' 'The startup entry is present, but its launch target is unspecified. Review its details before disabling it.' $record 'Empty command and target in the collected startup record.'
             } else {
                 $resolved = Resolve-WICommand -CommandLine $command -WorkingDirectory ([string](Get-WIProperty $record WorkingDirectory ''))
                 $exists = Get-WIProperty $resolved Exists $null
                 if ($null -ne $exists -and $exists -eq $false) {
-                    & $add 'Warning' 'MISSING_STARTUP_TARGET' 'هدف تشغيل تلقائي غير موجود' 'تعذر العثور على الملف المحدد بدقة وقت الفحص. قد يكون قرصًا غير متصل؛ لا يُحذف الإدخال تلقائيًا.' $record ([string](Get-WIProperty $resolved Executable ''))
+                    & $add 'Warning' 'MISSING_STARTUP_TARGET' 'Missing startup target' 'The specified target file could not be verified at scan time. It may reside on a disconnected volume or removed path; do not delete automatically.' $record ([string](Get-WIProperty $resolved Executable ''))
                 }
             }
         }
         if ($kind -eq 'Task') {
             $result = Get-WITaskResult -Code (Get-WIProperty $record LastTaskResult $null)
             if ($result.RequiresReview) {
-                & $add 'Warning' 'TASK_RESULT_REVIEW' 'نتيجة مهمة تحتاج مراجعة' $result.Meaning $record ('LastTaskResult={0} ({1}); Category={2}; LastRunTime={3}' -f $result.Code, $result.Hex, $result.Category, (Get-WIProperty $record LastRunTime 'unknown'))
+                & $add 'Warning' 'TASK_RESULT_REVIEW' 'Scheduled task result requires review' $result.Meaning $record ('LastTaskResult={0} ({1}); Category={2}; LastRunTime={3}' -f $result.Code, $result.Hex, $result.Category, (Get-WIProperty $record LastRunTime 'unknown'))
             }
             foreach ($action in @(Get-WIProperty $record Actions @())) {
                 $execute = [string](Get-WIProperty $action Execute '')
                 $arguments = [string](Get-WIProperty $action Arguments '')
                 if ($arguments -match '(?i)(?:^|\s)-(?:encodedcommand|enc|ec)(?:\s|:|$)') {
-                    & $add 'Info' 'ENCODED_COMMAND' 'أمر PowerShell مرمّز' 'يمكن فك الترميز للقراءة فقط. وجود Base64 وحده لا يثبت نشاطًا ضارًا.' $record 'EncodedCommand was present in the task arguments.'
+                    & $add 'Info' 'ENCODED_COMMAND' 'Encoded PowerShell command' 'The payload can be decoded for read-only inspection. Base64 encoding alone does not prove malicious activity.' $record 'EncodedCommand was present in the task arguments.'
                 }
                 $logonType = [string](Get-WIProperty $record LogonType '')
                 $hasLogonTrigger = @(@(Get-WIProperty $record Triggers @()) | Where-Object { (Get-WIProperty $_ Type '') -match '(?i)logon' -and (Get-WIProperty $_ Enabled $true) -ne $false }).Count -gt 0
@@ -269,11 +269,11 @@ function Get-WIDiagnostics {
                     $arguments -notmatch '(?i)-WindowStyle\s+(?:Hidden|1)\b' -and
                     $logonType -match '(?i)^(Interactive|InteractiveToken|InteractiveOrPassword|Group|3|4|6)$' -and
                     $hasLogonTrigger -and (Get-WIProperty $record Enabled $true) -ne $false) {
-                    & $add 'Info' 'POSSIBLE_LOGIN_CONSOLE' 'مهمة قد تُظهر طرفية عند تسجيل الدخول' 'تستدعي برنامج طرفية في جلسة تفاعلية دون خيار إخفاء ظاهر. هذا احتمال يستلزم ربطه بأحداث إنشاء العمليات، وليس إثباتًا لمصدر نافذة محددة.' $record ('Execute={0}; LogonType={1}' -f $execute, $logonType)
+                    & $add 'Info' 'POSSIBLE_LOGIN_CONSOLE' 'Task may open a console at logon' 'Invokes a terminal host in an interactive session without a visible hide option. Correlate with process-creation events; configuration alone does not prove the source of a specific window.' $record ('Execute={0}; LogonType={1}' -f $execute, $logonType)
                 }
             }
         } elseif ($command -match '(?i)(?:^|\s)-(?:encodedcommand|enc|ec)(?:\s|:|$)') {
-            & $add 'Info' 'ENCODED_COMMAND' 'أمر PowerShell مرمّز' 'الترميز لا يعني التشفير أو يثبت الضرر. يمكن عرضه دون تنفيذه من قائمة الفحص.' $record 'EncodedCommand was present in the collected command line.'
+            & $add 'Info' 'ENCODED_COMMAND' 'Encoded PowerShell command' 'Encoding does not imply encryption or prove malicious behavior. It can be inspected safely without execution from the Inspect view.' $record 'EncodedCommand was present in the collected command line.'
         }
         if ($kind -in @('Startup', 'Task') -and (Get-WIProperty $record Enabled $true) -ne $false) {
             foreach ($key in @(Get-WIStartupFunctionKeys $record)) {
@@ -285,7 +285,7 @@ function Get-WIDiagnostics {
     foreach ($key in $targetGroups.Keys) {
         $group = @($targetGroups[$key].ToArray() | Sort-Object -Property Id -Unique)
         if ($group.Count -gt 1) {
-            & $add 'Info' 'POSSIBLE_DUPLICATE_STARTUP' 'أكثر من مصدر يشير إلى الهدف نفسه' 'تطابق الأمر الكامل والسياق المعروف. يبقى احتمال ازدواج تشغيل يحتاج إلى ربطه بأحداث فعلية.' $group[0] ('FunctionFingerprint={0}; Sources={1}' -f $key, (($group | ForEach-Object { $_.Id }) -join ' | '))
+            & $add 'Info' 'POSSIBLE_DUPLICATE_STARTUP' 'Multiple startup sources target the same command' 'Full command and known execution context match across sources. Duplicate execution remains a possibility that requires correlation with actual start events.' $group[0] ('FunctionFingerprint={0}; Sources={1}' -f $key, (($group | ForEach-Object { $_.Id }) -join ' | '))
         }
     }
     @($findings.ToArray())

@@ -90,6 +90,9 @@ try {
     $lmSameFile=Write-WIAcceptanceSnapshot -Name lm-matching-function -Records @($lmStartup,$lmSame,$lmDifferent)
     $lmSameResult=Get-WIInspectorResult -View Scan -InputSnapshot $lmSameFile
     Assert-WI -Condition (@($lmSameResult.findings | Where-Object {$_.ruleId -eq 'Inspector.POSSIBLE_DUPLICATE_STARTUP'}).Count -eq 1) -Message 'Acceptance LM Studio: matching account/executable/arguments produces one qualified possible-duplicate finding.'
+    $arabicPattern = '[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]'
+    $nonEnglishFindings = @(@($sqlResult.findings) + @($lmSameResult.findings) | Where-Object { ([string]$_.title + ' ' + [string]$_.summary) -match $arabicPattern })
+    Assert-WI -Condition ($nonEnglishFindings.Count -eq 0) -Message 'Acceptance localization: Inspector findings use English-only runtime text.'
     $null=Save-WIAcceptanceResult -Name lm-matching-function -Result $lmSameResult
 
     # OpenVPN: a netsh launch shows an attempted command, not verified configuration drift.

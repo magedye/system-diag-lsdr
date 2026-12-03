@@ -23,3 +23,8 @@
 - Added explicit live per-process network byte capability evaluation (`Network.LivePerProcessBytes = Unavailable`) documenting evaluated Windows ETW/API/privilege constraints without inferring per-process byte totals from socket snapshots or interface counters.
 - Expanded historical timeline investigation with extended boot/power (`System`) and application crash/hang (`Application`) log parsing, bounded live `MainWindowObservation` for terminal handles (keeping historical visibility explicitly `Unknown`), and PowerShell 7 `AllSigned` readiness fallback when `Security.types.ps1xml` is rejected.
 - Removed `NetUsageMonitor` as a required dependency or acceptance target while preserving qualified remediation gating (`LSDR.REM.ClearWindowsUpdateDownloadCache` remains disabled).
+
+## RC4 English-only runtime standardization
+
+- Standardized all LSDR and Windows Inspector runtime diagnostic findings, HTML/CSV/JSON report labels, and console version banners (`WINDOWS INSPECTOR 1.1.0 · LSDR CORE 0.2.0`) to consistent English while preserving original OS event text and source evidence.
+- Preserved separate Arabic reference documentation (`README-AR.html`) outside runtime code and added automated English-only runtime regression checks.

@@ -76,6 +76,7 @@ try{
     $exports=Export-WIResult -Result $output -OutputDirectory (Join-Path $cwd 'reports')
     $html=[IO.File]::ReadAllText($exports.Html);$csv=[IO.File]::ReadAllText($exports.Csv);$json=[IO.File]::ReadAllText($exports.Json)
     Assert-WI -Condition ($html -notmatch '<script>' -and $html -match '(&lt;|\\u003[cC])script(&gt;|\\u003[eE])') -Message 'Reporting: record content cannot introduce executable HTML.'
+    Assert-WI -Condition ($html -match '<html lang="en" dir="ltr">' -and $html -match 'System Discovery and Investigation Report' -and $html -notmatch '[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]') -Message 'Reporting: HTML report uses English-only runtime labels and LTR layout.'
     Assert-WI -Condition ($csv -match "'=1\+1" -and $csv -match "'=6\+6") -Message 'Reporting: spreadsheet formula prefixes are neutralized.'
     Assert-WI -Condition (($html+$csv+$json) -notmatch 'opaque-secret-123|preview-canary-611|decoded-canary-233') -Message 'Reporting: HTML, CSV and JSON use the same mandatory raw-content omission.'
     Assert-WI -Condition (Test-WIResult (Read-WIJsonDocument $exports.Json)).IsValid -Message 'Reporting: exported JSON remains the full validated automation contract.'

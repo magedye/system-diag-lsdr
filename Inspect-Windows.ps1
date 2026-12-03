@@ -1,7 +1,7 @@
 ﻿#requires -Version 5.1
 <#
 .SYNOPSIS
-Windows Inspector 1.1: human console and contract-based automation on the LSDR core.
+Windows Inspector 1.1.0 (LSDR 0.2.0): human console and contract-based automation on the LSDR core.
 .DESCRIPTION
 All diagnostic commands are read-only with respect to Windows configuration. An explicit
 Network probe makes a bounded connection. Raw commands are never executed. Signing and

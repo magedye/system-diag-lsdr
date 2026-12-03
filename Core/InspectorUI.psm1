@@ -171,7 +171,7 @@ function Show-WIConsole {
     param([string]$DataPath)
     $lastResult=$null
     while($true){
-        Write-Information -InformationAction Continue -MessageData "`nWINDOWS INSPECTOR 1.1.0"
+        Write-Information -InformationAction Continue -MessageData "`nWINDOWS INSPECTOR 1.1.0 (LSDR Core 0.2.0)"
         Write-Information -InformationAction Continue -MessageData 'System discovery, historical investigation and project context'
         Write-Information -InformationAction Continue -MessageData '01  Dashboard'
         Write-Information -InformationAction Continue -MessageData '02  System discovery'
