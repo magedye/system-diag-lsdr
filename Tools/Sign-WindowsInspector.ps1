@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
 .SYNOPSIS
     Signs a verified package with an explicitly selected local certificate.
@@ -118,6 +118,7 @@ $signedManifest = [ordered]@{
     signerThumbprint=$Thumbprint.ToUpperInvariant(); timestampServer=$TimestampServer
     files=$signedFiles
 }
+if ($null -ne $buildManifest.PSObject.Properties['releaseCandidate']) { $signedManifest['releaseCandidate'] = $buildManifest.releaseCandidate }
 if ($null -ne $buildManifest.PSObject.Properties['commitSha']) { $signedManifest['commitSha'] = [string]$buildManifest.commitSha }
 $signedPath = Join-Path $root 'SIGNED-MANIFEST.json'
 $temporary = Join-Path $root ('SIGNED-MANIFEST.'+[guid]::NewGuid().ToString('N')+'.tmp')

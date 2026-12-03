@@ -22,7 +22,13 @@ try {
     $manifest=[PSCustomObject]@{schemaVersion='1.0';productVersion='1.1.0';signingState='UnsignedBuild';files=$files}
     [IO.File]::WriteAllText($manifestPath,($manifest|ConvertTo-Json -Depth 5),[Text.Encoding]::UTF8)
     $result = & $verifier -PackageRoot $testRoot
-    Assert-WI -Condition ($result.isValid -and $result.files.Count -eq 2) -Message 'Package verifier checks all original manifest file hashes.'
+    Assert-WI -Condition ($result.isValid -and $result.files.Count -eq 2 -and $result.hashStatus -eq 'Passed' -and $result.signatureStatus -eq 'NotRequired' -and -not $result.signaturesRequired) -Message 'Standard verification checks every file hash without requiring Authenticode.'
+    $requiredSignatures=& $verifier -PackageRoot $testRoot -RequireSignatures
+    Assert-WI -Condition (-not $requiredSignatures.isValid -and $requiredSignatures.signaturesRequired -and $requiredSignatures.hashStatus -eq 'Passed') -Message 'Explicit signing rejects the unsigned fixture even when the byte hashes match.'
+    $unsignedManifestText=[IO.File]::ReadAllText($manifestPath)
+    [IO.File]::WriteAllText((Join-Path $testRoot 'SIGNED-MANIFEST.json'),$unsignedManifestText,[Text.Encoding]::UTF8)
+    $falseProfile=& $verifier -PackageRoot $testRoot
+    Assert-WI -Condition (-not $falseProfile.isValid) -Message 'A preferred signed manifest cannot declare an unsigned profile.'
     if ($PSVersionTable.ContainsKey('Platform') -and $PSVersionTable.Platform -ne 'Win32NT') {
         $requiredSignatures=& $verifier -PackageRoot $testRoot -RequireSignatures
         Assert-WI -Condition (-not $requiredSignatures.isValid -and $requiredSignatures.signatureStatus -eq 'NotExecuted' -and $null -eq $requiredSignatures.allSignedReady) -Message 'Linux hash verification never claims Windows signature or AllSigned validation.'

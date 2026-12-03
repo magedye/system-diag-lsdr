@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
 .SYNOPSIS
     Verifies the exact file inventory, hashes, and optional Windows signatures.
@@ -90,6 +90,8 @@ $rows = New-Object 'Collections.Generic.List[object]'
 $errors = New-Object 'Collections.Generic.List[string]'
 $warnings = New-Object 'Collections.Generic.List[string]'
 $signatureAvailable = $false
+$signaturesRequired = [bool]($RequireSignatures -or $RequireTimestamp)
+$signatureCheckRequested = $signaturesRequired -or [bool]$AllowSigningChanges
 $trustedPublishers = @{}
 $manifestHash = $null
 $selectedManifest = $null
@@ -110,7 +112,11 @@ try {
     $manifest = [IO.File]::ReadAllText($selectedManifest,[Text.Encoding]::UTF8) | ConvertFrom-Json
     if ($manifest.schemaVersion -isnot [string] -or $manifest.schemaVersion -ne '1.0' -or $null -eq $manifest.PSObject.Properties['files'] -or $manifest.files -isnot [System.Array] -or $manifest.files.Count -eq 0 -or $manifest.files.Count -gt 5000) { throw 'Unsupported or empty package manifest.' }
     $signingState = if ($null -ne $manifest.PSObject.Properties['signingState']) { [string]$manifest.signingState } else { 'Unknown' }
-    if ($signingState -in @('SignedLocally','PartiallySigned')) {
+    $signedProfile = $signingState -in @('SignedLocally','PartiallySigned')
+    if ([IO.Path]::GetFileName($selectedManifest) -eq 'SIGNED-MANIFEST.json' -and -not $signedProfile) { throw 'The signed manifest does not declare a signed profile.' }
+    if ($signedProfile) {
+        $signaturesRequired = $true
+        $signatureCheckRequested = $true
         $baseManifestPath=Join-Path $root 'PACKAGE-MANIFEST.json'
         if ($null -eq $manifest.PSObject.Properties['baseManifestSha256'] -or -not (Test-PackagePath -Path $baseManifestPath) -or -not (Test-Path -LiteralPath $baseManifestPath -PathType Leaf) -or (Get-FileHash -LiteralPath $baseManifestPath -Algorithm SHA256).Hash -ne $manifest.baseManifestSha256) { throw 'The signed manifest does not match the preserved original build manifest.' }
         if ((Get-Item -LiteralPath $baseManifestPath).Length -gt 4194304) { throw 'The base manifest exceeds 4 MiB.' }
@@ -118,6 +124,12 @@ try {
         if ($baseManifest.signingState -ne 'UnsignedBuild' -or $baseManifest.productVersion -ne $manifest.productVersion -or
             $baseManifest.files -isnot [array] -or $baseManifest.files.Count -ne $manifest.files.Count) {
             throw 'The signed manifest version or inventory differs from the base build.'
+        }
+        $baseCandidate = $baseManifest.PSObject.Properties['releaseCandidate']
+        $signedCandidate = $manifest.PSObject.Properties['releaseCandidate']
+        if (($null -eq $baseCandidate) -ne ($null -eq $signedCandidate) -or
+            ($null -ne $baseCandidate -and $baseCandidate.Value -ne $signedCandidate.Value)) {
+            throw 'The signed manifest identifies a different release candidate.'
         }
         $baseCommit = $baseManifest.PSObject.Properties['commitSha']
         $signedCommit = $manifest.PSObject.Properties['commitSha']
@@ -134,9 +146,8 @@ try {
         if ($ExpectedThumbprint -and $ExpectedThumbprint -ne $declaredSigner) { throw 'The signed manifest declares an unexpected signer.' }
         if (-not $ExpectedThumbprint) { $ExpectedThumbprint = $declaredSigner }
     }
-    if ($RequireTimestamp) { $RequireSignatures = $true }
     $isWindowsHost = -not $PSVersionTable.ContainsKey('Platform') -or $PSVersionTable.Platform -eq 'Win32NT'
-    if ($isWindowsHost) {
+    if ($signatureCheckRequested -and $isWindowsHost) {
         $null = Get-Command Get-AuthenticodeSignature -ErrorAction Stop; $signatureAvailable=$true
         foreach ($store in @('Cert:\CurrentUser\TrustedPublisher','Cert:\LocalMachine\TrustedPublisher')) {
             try { foreach ($certificate in @(Get-ChildItem -LiteralPath $store -ErrorAction Stop)) { $trustedPublishers[$certificate.Thumbprint]=$true } }
@@ -159,7 +170,7 @@ try {
             ($file.sha256 -ne $baseIndex[$relative].sha256 -or $file.sizeBytes -ne $baseIndex[$relative].sizeBytes)) {
             throw 'An unsigned payload file changed after the base build.'
         }
-        $row = [ordered]@{path=$relative; hashStatus='Missing'; actualSha256=$null; signatureStatus=if($executable){'NotExecuted'}else{'NotApplicable'}; signerThumbprint=$null; publisherTrusted=$null; timestampPresent=$null; executable=$executable}
+        $row = [ordered]@{path=$relative; hashStatus='Missing'; actualSha256=$null; signatureStatus=if(-not $executable){'NotApplicable'}elseif($signatureCheckRequested){'NotExecuted'}else{'NotRequired'}; signerThumbprint=$null; publisherTrusted=$null; timestampPresent=$null; executable=$executable}
         if (Test-Path -LiteralPath $path -PathType Leaf) {
             $actual = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
             $row.actualSha256=$actual.ToLowerInvariant()
@@ -181,7 +192,6 @@ try {
             $errors.Add("Signed file does not retain the original code: $relative")
         }
         if ($row.hashStatus -notin @('Matched','OriginalCodeMatched')) { $errors.Add("File integrity check failed: $relative") }
-        if ($RequireSignatures -and $executable -and $row.signatureStatus -ne 'Valid') { $errors.Add("Required signature check failed: $relative") }
         $rows.Add([PSCustomObject]$row)
     }
     # Reject an executable added outside the signed/hash inventory. Never follow
@@ -201,19 +211,24 @@ try {
             if (-not $seen.ContainsKey($relative.ToLowerInvariant())) { $errors.Add("File is absent from the package manifest: $relative") }
         }
     }
-    if (-not $signatureAvailable) { $warnings.Add('Authenticode and AllSigned verification were not executed: they require Windows.') }
+    if ($signatureCheckRequested -and -not $signatureAvailable) { $warnings.Add('Authenticode and AllSigned verification were not executed: they require Windows.') }
 } catch { $errors.Add($_.Exception.Message) }
 $hashesValid = $rows.Count -gt 0 -and @($rows | Where-Object { $_.hashStatus -notin @('Matched','OriginalCodeMatched') }).Count -eq 0 -and $errors.Count -eq 0
 $executableRows = @($rows | Where-Object { $_.executable })
 $signaturesValid = if ($signatureAvailable) { $executableRows.Count -gt 0 -and @($executableRows | Where-Object { $_.signatureStatus -ne 'Valid' }).Count -eq 0 } else { $null }
 if ($signatureAvailable -and @($executableRows | Where-Object { $_.signatureStatus -eq 'Valid' -and $_.publisherTrusted -ne $true }).Count -gt 0) { $warnings.Add('A valid signer is absent from the readable TrustedPublisher stores. Non-interactive AllSigned execution may be blocked; this tool makes no trust-store changes.') }
+if ($signaturesRequired -and $signaturesValid -ne $true) {
+    $errors.Add('Required Authenticode verification did not pass.')
+    foreach ($row in @($executableRows | Where-Object { $_.signatureStatus -ne 'Valid' })) { $errors.Add("Required signature check failed: $($row.path)") }
+}
 $warnings.Add('Manifest hashes establish local byte consistency; they do not establish publisher trust or behavioral safety.')
 [PSCustomObject]@{
     schemaVersion='1.0'; checkedAtUtc=[DateTime]::UtcNow.ToString('o'); manifest=$selectedManifest
     manifestSha256=$manifestHash; signingState=$signingState
     isValid=($errors.Count -eq 0 -and $hashesValid)
     hashStatus=if($hashesValid){'Passed'}else{'Failed'}
-    signatureStatus=if(-not $signatureAvailable){'NotExecuted'}elseif($signaturesValid){'Passed'}else{'Incomplete'}
+    signaturesRequired=$signaturesRequired
+    signatureStatus=if(-not $signatureCheckRequested){'NotRequired'}elseif(-not $signatureAvailable){'NotExecuted'}elseif($signaturesValid){'Passed'}else{'Incomplete'}
     allSignedReady=if(-not $signatureAvailable){$null}else{[bool]($hashesValid -and $signaturesValid -and @($executableRows | Where-Object { $_.publisherTrusted -ne $true }).Count -eq 0)}
     files=$rows.ToArray(); warnings=$warnings.ToArray(); errors=$errors.ToArray()
 }

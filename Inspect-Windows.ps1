@@ -42,7 +42,7 @@ if($Mode -eq 'Package') {
     Import-Module (Join-Path $core 'InspectorContracts.psm1') -DisableNameChecking
     $packageErrors=@();$packageCoverage=@()
     if(-not $verification.isValid){$packageErrors=@([pscustomobject]@{code='PackageIntegrityFailed';message=($verification.errors -join '; ')})}
-    if($verification.signatureStatus -ne 'Passed'){$packageCoverage=@([pscustomobject]@{Source='PackageSignatures';Status='Unavailable';Count=0;Reason=$verification.signatureStatus;Message='Authenticode signatures or AllSigned readiness were not established.'})}
+    if($verification.signaturesRequired -and ($verification.signatureStatus -ne 'Passed' -or -not $verification.allSignedReady)){$packageCoverage=@([pscustomobject]@{Source='PackageSignatures';Status='Unavailable';Count=0;Reason=$verification.signatureStatus;Message='Authenticode signatures or AllSigned readiness were not established.'})}
     $result=ConvertTo-WIResult -View Package -Data ([pscustomobject]@{records=@();package=$verification}) -Errors $packageErrors -Coverage $packageCoverage
 } else {
     Import-Module (Join-Path $core 'InspectorRuntime.psm1') -DisableNameChecking -ErrorAction Stop

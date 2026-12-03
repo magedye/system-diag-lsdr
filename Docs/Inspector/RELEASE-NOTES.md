@@ -34,3 +34,10 @@
 - Added the MIT license and a distribution notice for owner-controlled LSDR and Inspector source. The qualified RC4 runtime, module contracts, and readiness boundaries carry forward.
 - The signing certificate is self-issued. See NOTICE.md for publisher prerequisites.
 - Windows PowerShell 5.1 AllSigned is the qualified runtime. PowerShell 7 AllSigned support is partial. Evidence can be partial, live per-process network byte totals are unavailable, and NetUsageMonitor is excluded. Windows Update cache remediation and unqualified restoration remain unavailable.
+
+
+## RC6 distribution profiles
+
+- Standard distribution and development require no project signing certificate. Package validation retains exact file hashes, membership and safe-path verification.
+- Optional Signed packages enforce Authenticode during signed-manifest verification. Use the Signed profile when required by an existing AllSigned policy and when its publisher is already trusted.
+- RemoteSigned and downloaded-file zone markers remain under Windows policy. Read-only investigation scope and remediation restrictions are unchanged.

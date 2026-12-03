@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
 .SYNOPSIS
     Packages the LSDR Toolkit product (not the dev workspace) into a
@@ -15,7 +15,9 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$OutputDirectory = (Join-Path $PSScriptRoot '..\dist'),
+    [string]$OutputDirectory,
+
+    [ValidatePattern('^\d+\.\d+\.\d+-rc\.\d+$')][string]$ReleaseCandidate,
 
     [switch]$AllowDirtyTree,
 
@@ -30,6 +32,9 @@ $corePath = Join-Path $repoRoot 'Core'
 Import-Module (Join-Path $corePath 'Contracts.psm1') -Force
 
 $productVersion = Get-LsdrProductVersion
+if ($ReleaseCandidate -and -not $ReleaseCandidate.StartsWith($productVersion+'-rc.',[StringComparison]::Ordinal)) { throw 'Release candidate does not match the product version.' }
+$releaseLeaf = if ($ReleaseCandidate) { "LSDR-$ReleaseCandidate-Standard" } else { "LSDR-$productVersion" }
+if (-not $OutputDirectory) { $OutputDirectory = Join-Path $repoRoot 'dist' }
 $buildTimestampUtc = [System.DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
 
 # Require a clean source tree for reproducible release builds.
@@ -54,8 +59,8 @@ Import-Module (Join-Path $corePath 'Security.psm1') -Force
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 if (-not (Test-LsdrPathSafe -Path $OutputDirectory)) { throw 'Output must be a safe local directory.' }
 $null = [IO.Directory]::CreateDirectory($OutputDirectory)
-$zipPath = Join-Path $OutputDirectory "LSDR-$productVersion.zip"
-$manifestPath = Join-Path $OutputDirectory "LSDR-$productVersion.manifest.json"
+$zipPath = Join-Path $OutputDirectory "$releaseLeaf.zip"
+$manifestPath = Join-Path $OutputDirectory "$releaseLeaf.manifest.json"
 if ((Test-Path -LiteralPath $zipPath) -or (Test-Path -LiteralPath $manifestPath)) {
     throw 'The release already exists in this output directory. Select a new directory.'
 }
@@ -127,7 +132,7 @@ try {
     )
     $packageManifest = [pscustomobject]@{
         schemaVersion = '1.0'; productVersion = $productVersion; commitSha = $commitSha
-        signingState = 'UnsignedBuild'; builtAtUtc = $buildTimestampUtc; files = $records
+        releaseCandidate = $ReleaseCandidate; signingState = 'UnsignedBuild'; builtAtUtc = $buildTimestampUtc; files = $records
     }
     $packageManifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $stagingDir 'PACKAGE-MANIFEST.json') -Encoding UTF8
     $fileCount++
@@ -138,6 +143,8 @@ try {
 
     $manifest = [PSCustomObject]@{
         productVersion    = $productVersion
+        releaseCandidate  = $ReleaseCandidate
+        profile           = 'Standard'
         commitSha         = $commitSha
         sourceTreeDirty   = -not [string]::IsNullOrWhiteSpace($gitStatus)
         buildTimestampUtc = $buildTimestampUtc

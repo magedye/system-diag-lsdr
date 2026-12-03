@@ -101,9 +101,7 @@ The CPU/RAM favorites use the compact scan summary and then render their
 resource-focused process view, avoiding the previous duplicate full report.
 Console limits affect presentation only and never discard stored findings.
 
-If local policy prevents unsigned scripts from running, use the signing and
-execution-policy process approved by your organization. Do not weaken the
-machine-wide policy to run this toolkit.
+Choose the Standard ZIP for environments that permit its unsigned scripts. RemoteSigned can block Internet-marked unsigned files. Choose the optional Signed ZIP for managed AllSigned environments with an approved, trusted publisher. The product respects the host policy. See [distribution notices](NOTICE.md) for the profile and verification details.
 
 ## CLI actions
 

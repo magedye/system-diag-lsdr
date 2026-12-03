@@ -32,6 +32,10 @@ The Owner's 2026-12-02 Architecture, Scope and Execution Authorization opens the
 
 Preserve the LSDR CLI and use one shared core, evidence model, and governed remediation engine. The Windows Inspector console and its structured automation interface add bounded local discovery, history, terminal and project attribution, comparison, and reporting. The Network and Data Activity milestone starts with local offline SRUM imports. Live SRUM, VSS, per-process measurements and third-party telemetry require separately established feasibility and applicable authority. Windows PowerShell 5.1 remains mandatory; verify PowerShell 7 compatibility where supported.
 
+### Distribution trust policy
+
+Standard builds and development require no signing certificate. Every profile retains SHA-256 inventory verification, safe local paths, trusted module registration and output validation. Standard verification treats Authenticode as optional. Signed profiles enforce it and retain separate AllSigned qualification. Launchers and child hosts inherit the effective Windows PowerShell policy. Do not set or bypass it, install certificates, modify trust stores or remove downloaded-file markers automatically.
+
 The project remains local-first and defaults to read-only. Keep the existing security controls, legacy quarantine, unsupported mutation prohibitions, qualification evidence requirements, and separate release acceptance. Explicitly scoped local candidate commits are authorized; remote delivery and deployment require their applicable Owner authorization.
 ## Reading the authoritative specification
 
