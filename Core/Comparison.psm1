@@ -7,6 +7,17 @@
 #>
 Set-StrictMode -Version Latest
 
+function Read-LsdrComparisonRows {
+    param([string]$Path)
+    if (Test-Path -LiteralPath $Path) {
+        $document = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
+        # Windows PowerShell emits a JSON array as one pipeline object.
+        foreach ($row in $document) {
+            if ($null -ne $row) { $row }
+        }
+    }
+}
+
 function Compare-LsdrRun {
     <#
     .SYNOPSIS
@@ -28,28 +39,10 @@ function Compare-LsdrRun {
         [string]$CurrentRunPath
     )
 
-    $baselineFindings = @()
-    $currentFindings = @()
-    $baselineMetrics = @()
-    $currentMetrics = @()
-
-    $baselineFindingsPath = Join-Path $BaselineRunPath 'findings.json'
-    $currentFindingsPath = Join-Path $CurrentRunPath 'findings.json'
-    $baselineMetricsPath = Join-Path $BaselineRunPath 'metrics.json'
-    $currentMetricsPath = Join-Path $CurrentRunPath 'metrics.json'
-
-    if (Test-Path -LiteralPath $baselineFindingsPath) {
-        $baselineFindings = @(Get-Content -LiteralPath $baselineFindingsPath -Raw | ConvertFrom-Json)
-    }
-    if (Test-Path -LiteralPath $currentFindingsPath) {
-        $currentFindings = @(Get-Content -LiteralPath $currentFindingsPath -Raw | ConvertFrom-Json)
-    }
-    if (Test-Path -LiteralPath $baselineMetricsPath) {
-        $baselineMetrics = @(Get-Content -LiteralPath $baselineMetricsPath -Raw | ConvertFrom-Json)
-    }
-    if (Test-Path -LiteralPath $currentMetricsPath) {
-        $currentMetrics = @(Get-Content -LiteralPath $currentMetricsPath -Raw | ConvertFrom-Json)
-    }
+    $baselineFindings = @(Read-LsdrComparisonRows -Path (Join-Path $BaselineRunPath 'findings.json'))
+    $currentFindings = @(Read-LsdrComparisonRows -Path (Join-Path $CurrentRunPath 'findings.json'))
+    $baselineMetrics = @(Read-LsdrComparisonRows -Path (Join-Path $BaselineRunPath 'metrics.json'))
+    $currentMetrics = @(Read-LsdrComparisonRows -Path (Join-Path $CurrentRunPath 'metrics.json'))
 
     # Compare findings by ruleId
     $newFindings = [System.Collections.Generic.List[object]]::new()
